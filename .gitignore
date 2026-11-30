@@ -1,0 +1,7 @@
+/dist/
+/build/
+*.exe
+/awgwarpzt
+awgwarpzt-*
+*.conf
+.DS_Store
