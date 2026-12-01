@@ -24,5 +24,6 @@ func main() {
 	if *lang != "" {
 		i18n.SetLang(*lang)
 	}
+	configureDNS()
 	tui.New().Run()
 }

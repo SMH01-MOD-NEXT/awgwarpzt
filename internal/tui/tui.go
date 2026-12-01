@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -297,6 +298,11 @@ func (u *UI) generate() {
 	}
 	if s == "" {
 		s = def
+	}
+	if strings.HasPrefix(s, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			s = filepath.Join(home, s[2:])
+		}
 	}
 	// 0600: the config contains the WireGuard private key.
 	if err := os.WriteFile(s, []byte(conf), 0o600); err != nil {
