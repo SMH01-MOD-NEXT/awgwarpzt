@@ -26,7 +26,7 @@
   "gen_select_format": "Формат [1]:",
   "gen_select_variant": "Вариант маскировки [2]:",
   "gen_variant_list": "1. QUIC пресет   2. Свежий QUIC Initial   3. SIP пресет",
-  "gen_endpoint": "Хост эндпоинта (Enter — как при регистрации):",
+  "gen_endpoint": "Хост или хост:порт эндпоинта (Enter — как при регистрации, l — список рабочих):",
   "gen_port": "UDP порт (Enter — как при регистрации):",
   "gen_output": "Файл вывода [%s]:",
   "gen_written": "Конфиг записан в %s",
@@ -63,5 +63,11 @@
   "dns_purpose_malw": "Gemini, ChatGPT, Claude, Copilot; часто лежит",
   "dns_purpose_zapret": "заблокированные по гео сайты и сервисы",
   "dns_purpose_dns-ai": "ChatGPT, Claude; может отвечать только российским IP",
-  "dns_purpose_xbox": "только Xbox Live и онлайн-игры"
+  "dns_purpose_xbox": "только Xbox Live и онлайн-игры",
+  "menu_export": "Экспорт конфигов для всех эндпоинтов (ZIP)",
+  "export_set_list": "1. Только прошедшие тест (%d)   2. Все проверенные (%d)",
+  "export_select_set": "Эндпоинты [2]:",
+  "export_output": "ZIP-файл [%s]:",
+  "export_written": "Записано конфигов: %d в %s",
+  "endpoints_passed_header": "Эндпоинты, ответившие на Zero Trust handshake (скан от %s):"
 }

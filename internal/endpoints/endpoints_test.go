@@ -31,3 +31,20 @@ func TestEndpointsCatalog(t *testing.T) {
 		t.Error("catalog should not be empty")
 	}
 }
+
+func TestZTCandidates(t *testing.T) {
+	all, passed := ZTCandidates(false), ZTCandidates(true)
+	if len(passed) == 0 || len(all) <= len(passed) {
+		t.Fatalf("all=%d passed=%d", len(all), len(passed))
+	}
+	for _, c := range all {
+		if h, err := NormalizeHost(c.Host); err != nil || h != c.Host || !ValidatePort(c.Port) {
+			t.Errorf("bad candidate %+v (%v)", c, err)
+		}
+	}
+	for _, c := range passed {
+		if !c.Passed {
+			t.Errorf("%+v not marked passed", c)
+		}
+	}
+}

@@ -58,6 +58,23 @@ filtering (ads, malware, family) and smart DNS for geo-blocked services
 Xbox DNS), or enter your own IP addresses. Smart DNS services are third-party
 and change addresses often; the list was checked in December 2026.
 
+## Zero Trust endpoints and ZIP export
+
+The binary ships the results of a Zero Trust handshake scan (2026-12-01):
+1052 IPv4:port pairs were checked, 877 answered. 162.159.192/193/195.x and the
+8.x community prefixes answer; 162.159.204.x and 188.114.96-99.x did not.
+
+- In *Generate config*, type `l` at the endpoint prompt to print the passed
+  list, or enter `host:port` directly (e.g. `8.39.204.1:500`).
+- *Export configs for all endpoints (ZIP)* writes one config per endpoint:
+  `passed/` (answered the scan), `not-passed/` (checked, no answer from the
+  scan host) and `endpoints.csv`. File names are at most 15 characters
+  (`193.4-2408.conf`), so AmneziaWG/WireGuard apps can import the ZIP as is.
+
+The scan only checks the handshake from one network; results from your ISP
+may differ. Every config in the ZIP contains your private key, so keep it
+private.
+
 ## Environment
 
 - `AWGWARPZT_LANG` — `en` / `ru`.
@@ -97,3 +114,17 @@ awgwarpzt
 с фильтрацией (реклама, вирусы, семейные) и smart DNS для обхода
 геоблокировок (Bezmezhau, GeoHide, Comss.one и др.), либо ввести свои IP.
 Smart DNS — сторонние сервисы, адреса меняются; список актуален на декабрь 2026.
+
+### Эндпоинты Zero Trust и экспорт в ZIP
+
+В бинарь встроены результаты скана Zero Trust handshake (2026-12-01): проверено
+1052 пары IPv4:порт, ответили 877.
+
+- В «Сгенерировать конфиг» введите `l` на вопросе об эндпоинте, чтобы увидеть
+  список прошедших, или сразу `хост:порт` (например, `8.39.204.1:500`).
+- «Экспорт конфигов для всех эндпоинтов (ZIP)» создаёт по конфигу на эндпоинт:
+  `passed/`, `not-passed/` и `endpoints.csv`. Имена не длиннее 15 символов,
+  поэтому ZIP можно импортировать в AmneziaWG/WireGuard целиком.
+
+Скан проверяет только handshake из одной сети, у вашего провайдера результат
+может отличаться. В каждом конфиге лежит приватный ключ, не публикуйте архив.

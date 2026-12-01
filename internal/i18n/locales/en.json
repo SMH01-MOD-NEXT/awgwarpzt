@@ -26,7 +26,7 @@
   "gen_select_format": "Format [1]:",
   "gen_select_variant": "Masking variant [2]:",
   "gen_variant_list": "1. QUIC preset   2. Fresh QUIC Initial   3. SIP preset",
-  "gen_endpoint": "Endpoint host (Enter = registered):",
+  "gen_endpoint": "Endpoint host or host:port (Enter = registered, l = list of passed):",
   "gen_port": "UDP port (Enter = registered):",
   "gen_output": "Output file [%s]:",
   "gen_written": "Config written to %s",
@@ -63,5 +63,11 @@
   "dns_purpose_malw": "Gemini, ChatGPT, Claude, Copilot; often down",
   "dns_purpose_zapret": "geo-blocked sites and services",
   "dns_purpose_dns-ai": "ChatGPT, Claude; may only answer Russian IPs",
-  "dns_purpose_xbox": "Xbox Live and online games only"
+  "dns_purpose_xbox": "Xbox Live and online games only",
+  "menu_export": "Export configs for all endpoints (ZIP)",
+  "export_set_list": "1. Only endpoints that passed the scan (%d)   2. All checked endpoints (%d)",
+  "export_select_set": "Endpoints [2]:",
+  "export_output": "ZIP file [%s]:",
+  "export_written": "%d configs written to %s",
+  "endpoints_passed_header": "Endpoints that answered the Zero Trust handshake (scan of %s):"
 }

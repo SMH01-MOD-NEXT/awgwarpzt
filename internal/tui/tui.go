@@ -17,6 +17,7 @@ import (
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/config"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/dns"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/endpoints"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/export"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/i18n"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/profile"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/warp"
@@ -46,7 +47,7 @@ func New() *UI {
 
 // Run shows the main menu until the user exits or stdin closes.
 func (u *UI) Run() {
-	items := []string{"menu_login", "menu_jwt", "menu_profiles", "menu_generate", "menu_lang"}
+	items := []string{"menu_login", "menu_jwt", "menu_profiles", "menu_generate", "menu_export", "menu_lang"}
 	for {
 		fmt.Println()
 		fmt.Println(i18n.T("app_title"))
@@ -70,6 +71,8 @@ func (u *UI) Run() {
 		case "4":
 			u.generate()
 		case "5":
+			u.exportZip()
+		case "6":
 			u.language()
 		case "0", "q":
 			fmt.Println(i18n.T("bye"))
@@ -249,56 +252,188 @@ func (u *UI) generate() {
 	if p == nil || p.Device == nil {
 		return
 	}
-	formats := []string{config.FormatAmneziaWG, config.FormatWireSock, config.FormatWireGuard}
-	for i, f := range formats {
-		fmt.Printf("  %d. %s\n", i+1, f)
-	}
-	s, ok := u.prompt("gen_select_format")
+	opts, ok := u.askOptions()
 	if !ok {
 		return
 	}
-	fi, valid := readChoice(s, 1, len(formats))
-	if !valid {
-		fmt.Println(i18n.T("choose_invalid"))
+	if opts.Endpoint, opts.Port, ok = u.askEndpoint(); !ok {
 		return
-	}
-	opts := config.Options{Format: formats[fi-1], Variant: 2}
-	if opts.Format == config.FormatAmneziaWG {
-		fmt.Println("  " + i18n.T("gen_variant_list"))
-		if s, ok = u.prompt("gen_select_variant"); !ok {
-			return
-		}
-		if opts.Variant, valid = readChoice(s, 2, 3); !valid {
-			fmt.Println(i18n.T("choose_invalid"))
-			return
-		}
-	}
-	if opts.DNS, ok = u.chooseDNS(); !ok {
-		return
-	}
-	if s, ok = u.prompt("gen_endpoint"); !ok {
-		return
-	}
-	opts.Endpoint = s
-	if s, ok = u.prompt("gen_port"); !ok {
-		return
-	}
-	if s != "" {
-		n, err := strconv.Atoi(s)
-		if err != nil || !endpoints.ValidatePort(n) {
-			u.errf(errors.New(i18n.T("err_invalid_port")))
-			return
-		}
-		opts.Port = n
 	}
 	conf, err := config.Render(p.Device, opts)
 	if err != nil {
 		u.errf(err)
 		return
 	}
-	def := DefaultFileName(p.Name, opts.Format)
-	if s, ok = u.prompt("gen_output", def); !ok {
+	path, ok := u.askPath("gen_output", DefaultFileName(p.Name, opts.Format))
+	if !ok {
 		return
+	}
+	// 0600: the config contains the WireGuard private key.
+	if err := os.WriteFile(path, []byte(conf), 0o600); err != nil {
+		u.errf(err)
+		return
+	}
+	fmt.Printf(i18n.T("gen_written")+"\n", path)
+}
+
+// exportZip writes one config per scanned Zero Trust endpoint into a ZIP so
+// the user can try each one on the target device and drop the dead ones.
+func (u *UI) exportZip() {
+	p := u.selectProfile()
+	if p == nil || p.Device == nil {
+		return
+	}
+	passed, all := endpoints.ZTCandidates(true), endpoints.ZTCandidates(false)
+	fmt.Println("  " + fmt.Sprintf(i18n.T("export_set_list"), len(passed), len(all)))
+	s, ok := u.prompt("export_select_set")
+	if !ok {
+		return
+	}
+	n, valid := readChoice(s, 2, 2)
+	if !valid {
+		fmt.Println(i18n.T("choose_invalid"))
+		return
+	}
+	set := all
+	if n == 1 {
+		set = passed
+	}
+	opts, ok := u.askOptions()
+	if !ok {
+		return
+	}
+	def := strings.TrimSuffix(DefaultFileName(p.Name, opts.Format), ".conf") + "-endpoints.zip"
+	path, ok := u.askPath("export_output", def)
+	if !ok {
+		return
+	}
+	// 0600: every config inside contains the WireGuard private key.
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		u.errf(err)
+		return
+	}
+	count, err := export.WriteZip(f, p.Device, opts, set, time.Now())
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(path)
+		u.errf(err)
+		return
+	}
+	fmt.Printf(i18n.T("export_written")+"\n", count, path)
+}
+
+// askOptions asks for the output format, masking variant and DNS servers.
+func (u *UI) askOptions() (config.Options, bool) {
+	formats := []string{config.FormatAmneziaWG, config.FormatWireSock, config.FormatWireGuard}
+	for i, f := range formats {
+		fmt.Printf("  %d. %s\n", i+1, f)
+	}
+	s, ok := u.prompt("gen_select_format")
+	if !ok {
+		return config.Options{}, false
+	}
+	fi, valid := readChoice(s, 1, len(formats))
+	if !valid {
+		fmt.Println(i18n.T("choose_invalid"))
+		return config.Options{}, false
+	}
+	opts := config.Options{Format: formats[fi-1], Variant: 2}
+	if opts.Format == config.FormatAmneziaWG {
+		fmt.Println("  " + i18n.T("gen_variant_list"))
+		if s, ok = u.prompt("gen_select_variant"); !ok {
+			return opts, false
+		}
+		if opts.Variant, valid = readChoice(s, 2, 3); !valid {
+			fmt.Println(i18n.T("choose_invalid"))
+			return opts, false
+		}
+	}
+	if opts.DNS, ok = u.chooseDNS(); !ok {
+		return opts, false
+	}
+	return opts, true
+}
+
+// askEndpoint reads an optional endpoint override as host or host:port.
+// Typing "l" prints the endpoints that answered the Zero Trust handshake.
+func (u *UI) askEndpoint() (string, int, bool) {
+	for {
+		s, ok := u.prompt("gen_endpoint")
+		if !ok {
+			return "", 0, false
+		}
+		if strings.EqualFold(s, "l") {
+			printPassed()
+			continue
+		}
+		host, port, err := SplitEndpoint(s)
+		if err != nil {
+			u.errf(err)
+			return "", 0, false
+		}
+		if port != 0 {
+			return host, port, true
+		}
+		if s, ok = u.prompt("gen_port"); !ok {
+			return "", 0, false
+		}
+		if s != "" {
+			n, err := strconv.Atoi(s)
+			if err != nil || !endpoints.ValidatePort(n) {
+				u.errf(errors.New(i18n.T("err_invalid_port")))
+				return "", 0, false
+			}
+			port = n
+		}
+		return host, port, true
+	}
+}
+
+// SplitEndpoint splits "a.b.c.d:port" or "[v6]:port" into host and port.
+// Inputs without a port are returned unchanged with port 0.
+func SplitEndpoint(s string) (string, int, error) {
+	i := strings.LastIndex(s, ":")
+	if i < 0 {
+		return s, 0, nil
+	}
+	if strings.HasPrefix(s, "[") {
+		if s[i-1] != ']' {
+			return s, 0, nil
+		}
+	} else if strings.Count(s, ":") > 1 {
+		return s, 0, nil // bare IPv6 address
+	}
+	n, err := strconv.Atoi(s[i+1:])
+	if err != nil || !endpoints.ValidatePort(n) {
+		return "", 0, errors.New(i18n.T("err_invalid_port"))
+	}
+	return s[:i], n, nil
+}
+
+// printPassed lists the endpoints that answered the scan, one IP per line.
+func printPassed() {
+	fmt.Printf(i18n.T("endpoints_passed_header")+"\n", endpoints.ZTCheckedAt)
+	var order []string
+	ports := map[string][]string{}
+	for _, c := range endpoints.ZTCandidates(true) {
+		if _, seen := ports[c.Host]; !seen {
+			order = append(order, c.Host)
+		}
+		ports[c.Host] = append(ports[c.Host], strconv.Itoa(c.Port))
+	}
+	for _, h := range order {
+		fmt.Printf("  %-16s %s\n", h, strings.Join(ports[h], " "))
+	}
+}
+
+// askPath prompts for an output path with a default and expands "~/".
+func (u *UI) askPath(key, def string) (string, bool) {
+	s, ok := u.prompt(key, def)
+	if !ok {
+		return "", false
 	}
 	if s == "" {
 		s = def
@@ -308,12 +443,7 @@ func (u *UI) generate() {
 			s = filepath.Join(home, s[2:])
 		}
 	}
-	// 0600: the config contains the WireGuard private key.
-	if err := os.WriteFile(s, []byte(conf), 0o600); err != nil {
-		u.errf(err)
-		return
-	}
-	fmt.Printf(i18n.T("gen_written")+"\n", s)
+	return s, true
 }
 
 // chooseDNS shows the DNS presets grouped by purpose and returns the chosen

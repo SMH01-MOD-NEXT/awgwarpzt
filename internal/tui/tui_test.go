@@ -18,3 +18,25 @@ func TestDefaultFileName(t *testing.T) {
 		t.Errorf("wireguard: %q", got)
 	}
 }
+
+func TestSplitEndpoint(t *testing.T) {
+	cases := []struct {
+		in   string
+		host string
+		port int
+		err  bool
+	}{
+		{"", "", 0, false},
+		{"8.39.204.1", "8.39.204.1", 0, false},
+		{"8.39.204.1:500", "8.39.204.1", 500, false},
+		{"[2606:4700:100::a29f:c104]:2408", "[2606:4700:100::a29f:c104]", 2408, false},
+		{"2606:4700:100::a29f:c104", "2606:4700:100::a29f:c104", 0, false},
+		{"8.39.204.1:1", "", 0, true},
+	}
+	for _, c := range cases {
+		h, p, err := SplitEndpoint(c.in)
+		if (err != nil) != c.err || h != c.host || p != c.port {
+			t.Errorf("SplitEndpoint(%q) = %q, %d, %v", c.in, h, p, err)
+		}
+	}
+}

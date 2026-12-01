@@ -13,3 +13,6 @@
 - [x] Use endpoint.v4, stock H1..H4, drop Reserved, migrate old engage.cloudflareclient.com profiles
 - [x] Confirm the generated AWG config connects on the user's devices (gateway=on)
 - [x] DNS presets (public, filtering, smart DNS) + custom DNS in config generation
+- [x] Built-in list of Zero Trust endpoints that passed the handshake scan
+- [x] Bulk ZIP export (one config per checked endpoint)
+- [ ] On-device handshake scanner command
