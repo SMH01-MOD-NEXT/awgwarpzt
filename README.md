@@ -23,7 +23,23 @@ AWG obfuscation parameters and the QUIC Initial generator are ported from Proton
 go build -trimpath -o awgwarpzt ./cmd/awgwarpzt
 ```
 
-CI builds Linux / Windows / macOS / FreeBSD binaries on every push; tags `v*` publish a GitHub release.
+CI builds Linux / Android (Termux) / Windows / macOS / FreeBSD binaries on every push; tags `v*` publish a GitHub release.
+
+## Android / Termux
+
+Use the `awgwarpzt-android-arm64` (or `android-arm` for 32-bit devices) artifact. The `linux-*` builds are static non-PIE binaries and Android refuses to run them (`unexpected e_type: 2`).
+
+Shared storage (`/sdcard`, Downloads) is mounted `noexec`, so copy the binary into Termux first:
+
+```sh
+cp ~/storage/downloads/awgwarpzt-android-arm64 $PREFIX/bin/awgwarpzt
+chmod +x $PREFIX/bin/awgwarpzt
+awgwarpzt
+```
+
+Or build natively: `pkg install golang git`, clone the repo, then `go build -o $PREFIX/bin/awgwarpzt ./cmd/awgwarpzt`.
+
+To import configs into the AmneziaWG app, run `termux-setup-storage` once and save to `~/storage/downloads/<name>.conf`.
 
 ## Usage
 
@@ -53,3 +69,15 @@ awgwarpzt --version
 Запуск: `awgwarpzt` → меню: вход, профили, генерация конфига, язык.
 
 Параметры AWG и генератор QUIC I1 взяты из ProtonVPN-Next-WEB.
+
+### Android / Termux
+
+Качайте артефакт `awgwarpzt-android-arm64` (или `android-arm` для 32-битных устройств): сборки `linux-*` Android не запускает (`unexpected e_type: 2`). Из «Загрузок» запускать нельзя, скопируйте бинарь в Termux:
+
+```sh
+cp ~/storage/downloads/awgwarpzt-android-arm64 $PREFIX/bin/awgwarpzt
+chmod +x $PREFIX/bin/awgwarpzt
+awgwarpzt
+```
+
+Для импорта в AmneziaWG один раз выполните `termux-setup-storage` и сохраняйте конфиг в `~/storage/downloads/<имя>.conf`.
