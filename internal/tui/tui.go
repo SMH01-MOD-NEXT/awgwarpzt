@@ -1,0 +1,345 @@
+// Package tui implements the interactive menu-driven command line interface.
+package tui
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/auth"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/config"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/endpoints"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/i18n"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/profile"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/warp"
+)
+
+const requestTimeout = 60 * time.Second
+
+// UI is the interactive CLI state.
+type UI struct {
+	in       *bufio.Scanner
+	profiles []*profile.Profile
+	client   *http.Client
+}
+
+// New creates the UI and loads saved profiles.
+func New() *UI {
+	sc := bufio.NewScanner(os.Stdin)
+	sc.Buffer(make([]byte, 0, 64*1024), 1<<20) // JWTs can be long
+	u := &UI{in: sc, client: &http.Client{Timeout: 30 * time.Second}}
+	ps, err := profile.Load()
+	if err != nil {
+		u.errf(err)
+	}
+	u.profiles = ps
+	return u
+}
+
+// Run shows the main menu until the user exits or stdin closes.
+func (u *UI) Run() {
+	items := []string{"menu_login", "menu_jwt", "menu_profiles", "menu_generate", "menu_lang"}
+	for {
+		fmt.Println()
+		fmt.Println(i18n.T("app_title"))
+		for i, k := range items {
+			fmt.Printf("  %d. %s\n", i+1, i18n.T(k))
+		}
+		fmt.Printf("  0. %s\n", i18n.T("menu_exit"))
+		choice, ok := u.prompt("menu_prompt")
+		if !ok {
+			fmt.Println()
+			fmt.Println(i18n.T("bye"))
+			return
+		}
+		switch choice {
+		case "1":
+			u.login()
+		case "2":
+			u.jwt()
+		case "3":
+			u.manageProfiles()
+		case "4":
+			u.generate()
+		case "5":
+			u.language()
+		case "0", "q":
+			fmt.Println(i18n.T("bye"))
+			return
+		default:
+			fmt.Println(i18n.T("choose_invalid"))
+		}
+	}
+}
+
+func (u *UI) readLine() (string, bool) {
+	if !u.in.Scan() {
+		return "", false
+	}
+	return strings.TrimSpace(u.in.Text()), true
+}
+
+func (u *UI) prompt(key string, args ...any) (string, bool) {
+	if len(args) > 0 {
+		fmt.Printf(i18n.T(key)+" ", args...)
+	} else {
+		fmt.Print(i18n.T(key) + " ")
+	}
+	return u.readLine()
+}
+
+func (u *UI) errf(err error) {
+	fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), err)
+}
+
+func (u *UI) login() {
+	team, ok := u.prompt("login_team")
+	if !ok || team == "" {
+		return
+	}
+	email, ok := u.prompt("login_email")
+	if !ok || email == "" {
+		return
+	}
+	fmt.Println(i18n.T("login_sending"))
+	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+	sess, err := auth.Start(ctx, team, email)
+	cancel()
+	if err != nil {
+		u.errf(err)
+		return
+	}
+	code, ok := u.prompt("login_code")
+	if !ok || code == "" {
+		return
+	}
+	ctx, cancel = context.WithTimeout(context.Background(), requestTimeout)
+	token, err := sess.Complete(ctx, code)
+	cancel()
+	if err != nil {
+		u.errf(err)
+		return
+	}
+	_, host, _ := auth.ParsePortal(team)
+	u.registerAndSave(token, host, email)
+}
+
+func (u *UI) jwt() {
+	in, ok := u.prompt("jwt_prompt")
+	if !ok || in == "" {
+		return
+	}
+	token, err := auth.ExtractToken(in)
+	if err != nil {
+		u.errf(err)
+		return
+	}
+	u.registerAndSave(token, "", "")
+}
+
+// registerAndSave enrolls a device with the JWT and stores it. The JWT itself
+// is single-use and short-lived, so it is intentionally not persisted.
+func (u *UI) registerAndSave(token, team, email string) {
+	fmt.Println(i18n.T("login_registering"))
+	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+	dev, err := warp.Register(ctx, u.client, token)
+	cancel()
+	if err != nil {
+		u.errf(err)
+		return
+	}
+	name, _ := u.prompt("profile_name")
+	if name == "" {
+		name = "warp"
+	}
+	u.profiles = profile.Upsert(u.profiles, &profile.Profile{
+		Name: name, Team: team, Email: email, Device: dev, Created: time.Now().UTC(),
+	})
+	if err := profile.Save(u.profiles); err != nil {
+		u.errf(err)
+		return
+	}
+	fmt.Println(i18n.T("login_saved"))
+}
+
+func (u *UI) listProfiles() bool {
+	if len(u.profiles) == 0 {
+		fmt.Println(i18n.T("no_profiles"))
+		return false
+	}
+	fmt.Println(i18n.T("profiles_header"))
+	for i, p := range u.profiles {
+		label := p.Name
+		if p.Email != "" {
+			label += " <" + p.Email + ">"
+		}
+		if p.Team != "" {
+			label += " @ " + p.Team
+		}
+		addr := ""
+		if p.Device != nil {
+			addr = p.Device.AddressV4
+		}
+		fmt.Printf("  %d. %s  %s\n", i+1, label, addr)
+	}
+	return true
+}
+
+func (u *UI) pick(key string) (int, bool) {
+	s, ok := u.prompt(key)
+	if !ok || s == "" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 || n > len(u.profiles) {
+		fmt.Println(i18n.T("choose_invalid"))
+		return 0, false
+	}
+	return n - 1, true
+}
+
+func (u *UI) manageProfiles() {
+	if !u.listProfiles() {
+		return
+	}
+	idx, ok := u.pick("confirm_delete")
+	if !ok {
+		return
+	}
+	u.profiles = profile.Delete(u.profiles, u.profiles[idx].Name)
+	if err := profile.Save(u.profiles); err != nil {
+		u.errf(err)
+		return
+	}
+	fmt.Println(i18n.T("profile_deleted"))
+}
+
+func (u *UI) selectProfile() *profile.Profile {
+	if !u.listProfiles() {
+		return nil
+	}
+	idx, ok := u.pick("select_profile")
+	if !ok {
+		return nil
+	}
+	return u.profiles[idx]
+}
+
+func readChoice(s string, def, max int) (int, bool) {
+	if s == "" {
+		return def, true
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 || n > max {
+		return 0, false
+	}
+	return n, true
+}
+
+func (u *UI) generate() {
+	p := u.selectProfile()
+	if p == nil || p.Device == nil {
+		return
+	}
+	formats := []string{config.FormatAmneziaWG, config.FormatWireSock, config.FormatWireGuard}
+	for i, f := range formats {
+		fmt.Printf("  %d. %s\n", i+1, f)
+	}
+	s, ok := u.prompt("gen_select_format")
+	if !ok {
+		return
+	}
+	fi, valid := readChoice(s, 1, len(formats))
+	if !valid {
+		fmt.Println(i18n.T("choose_invalid"))
+		return
+	}
+	opts := config.Options{Format: formats[fi-1], Variant: 2}
+	if opts.Format == config.FormatAmneziaWG {
+		fmt.Println("  " + i18n.T("gen_variant_list"))
+		if s, ok = u.prompt("gen_select_variant"); !ok {
+			return
+		}
+		if opts.Variant, valid = readChoice(s, 2, 3); !valid {
+			fmt.Println(i18n.T("choose_invalid"))
+			return
+		}
+	}
+	if s, ok = u.prompt("gen_endpoint"); !ok {
+		return
+	}
+	opts.Endpoint = s
+	if s, ok = u.prompt("gen_port"); !ok {
+		return
+	}
+	if s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || !endpoints.ValidatePort(n) {
+			u.errf(errors.New(i18n.T("err_invalid_port")))
+			return
+		}
+		opts.Port = n
+	}
+	conf, err := config.Render(p.Device, opts)
+	if err != nil {
+		u.errf(err)
+		return
+	}
+	def := DefaultFileName(p.Name, opts.Format)
+	if s, ok = u.prompt("gen_output", def); !ok {
+		return
+	}
+	if s == "" {
+		s = def
+	}
+	// 0600: the config contains the WireGuard private key.
+	if err := os.WriteFile(s, []byte(conf), 0o600); err != nil {
+		u.errf(err)
+		return
+	}
+	fmt.Printf(i18n.T("gen_written")+"\n", s)
+}
+
+func (u *UI) language() {
+	fmt.Println(i18n.T("lang_available"), strings.Join(i18n.Available(), ", "))
+	s, ok := u.prompt("lang_prompt")
+	if !ok || s == "" {
+		return
+	}
+	i18n.SetLang(s)
+	fmt.Println(i18n.T("lang_set"))
+}
+
+// DefaultFileName builds a safe config file name. The stem stays within 15
+// characters because awg-quick/wg-quick use it as the Linux interface name.
+func DefaultFileName(name, format string) string {
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
+			b.WriteRune(r)
+		}
+	}
+	stem := b.String()
+	if stem == "" {
+		stem = "warp"
+	}
+	if len(stem) > 11 {
+		stem = stem[:11]
+	}
+	short := map[string]string{
+		config.FormatAmneziaWG: "awg",
+		config.FormatWireSock:  "ws",
+		config.FormatWireGuard: "wg",
+	}[format]
+	if short == "" {
+		short = "wg"
+	}
+	return stem + "-" + short + ".conf"
+}
