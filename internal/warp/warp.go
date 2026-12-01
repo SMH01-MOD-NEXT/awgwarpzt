@@ -24,8 +24,12 @@ import (
 )
 
 const (
-	defaultRegURL  = "https://api.cloudflareclient.com/v0a2158/reg"
-	fallbackRegURL = "https://zero-trust-client.cloudflareclient.com/v0a2158/reg"
+	// Zero Trust devices must be registered on the Zero Trust API host used by
+	// the official Cloudflare One Agent. The consumer host accepts the request
+	// but hands back the consumer peer (162.159.192.x, consumer public key),
+	// which silently drops handshakes from Zero Trust devices.
+	defaultRegURL  = "https://zero-trust-client.cloudflareclient.com/v0a2158/reg"
+	fallbackRegURL = "https://api.cloudflareclient.com/v0a2158/reg"
 )
 
 // Device is a registered WARP device with the material needed to render a config.
