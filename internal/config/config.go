@@ -19,6 +19,14 @@ const (
 	FormatWireGuard = "wireguard"
 )
 
+// legacyEngageHost is the generic WARP hostname stored by profiles created
+// before v4 endpoint selection; it resolves to the consumer range, which never
+// answers Zero Trust handshakes.
+const legacyEngageHost = "engage.cloudflareclient.com"
+
+// DefaultZTEndpoint replaces legacyEngageHost in old profiles.
+const DefaultZTEndpoint = "162.159.193.4"
+
 // Options controls config rendering.
 type Options struct {
 	Format   string // one of the Format* constants (default amneziawg)
@@ -85,28 +93,6 @@ func removeReserved(conf string) string {
 	return strings.Join(out, "\n")
 }
 
-// headerValues embeds the 3-byte WARP client_id ("Reserved") into the
-// AmneziaWG message headers H1..H4.
-//
-// Every WireGuard message starts with a 1-byte type followed by 3 reserved
-// bytes, and AmneziaWG writes H1..H4 into those 4 bytes as a little-endian
-// uint32. H = type | r0<<8 | r1<<16 | r2<<24 therefore makes AmneziaWG send
-// exactly the bytes the official WARP client sends. Zero Trust identifies the
-// device by these bytes and silently drops packets without them; Cloudflare
-// echoes them back, and the same H values match those replies on receive.
-// With an all-zero client_id this yields the stock values 1..4.
-func headerValues(reserved []int) map[string]string {
-	var r [3]uint32
-	for i := 0; i < len(reserved) && i < 3; i++ {
-		r[i] = uint32(reserved[i]) & 0xff
-	}
-	m := make(map[string]string, 4)
-	for t := uint32(1); t <= 4; t++ {
-		m["H"+strconv.Itoa(int(t))] = strconv.FormatUint(uint64(t|r[0]<<8|r[1]<<16|r[2]<<24), 10)
-	}
-	return m
-}
-
 // Render produces a client config for the given device and options.
 func Render(d *warp.Device, opts Options) (string, error) {
 	if d == nil {
@@ -125,12 +111,16 @@ func Render(d *warp.Device, opts Options) (string, error) {
 	if opts.Port < 0 || opts.Port > 65535 {
 		return "", fmt.Errorf("invalid port %d", opts.Port)
 	}
-	conf := applyEndpoint(baseConfig(d), host, opts.Port)
+	if host == "" && strings.HasPrefix(d.Endpoint, legacyEngageHost+":") {
+		host = DefaultZTEndpoint
+	}
+	// Zero Trust answers handshakes with reserved = 0 and replies to data
+	// packets carrying the client_id with a 16-byte 0xCF error instead of
+	// forwarding them, so Reserved is never emitted.
+	conf := removeReserved(applyEndpoint(baseConfig(d), host, opts.Port))
 	switch opts.Format {
 	case FormatWireGuard:
-		// Plain WireGuard has no Reserved field; keep it as a comment for clients
-		// that support it (xray, sing-box). Zero Trust drops handshakes without it.
-		return strings.Replace(conf, "\nReserved = ", "\n# Reserved = ", 1), nil
+		return conf, nil
 	case FormatAmneziaWG, FormatWireSock:
 		var masking string
 		if opts.Format == FormatWireSock {
@@ -149,15 +139,11 @@ func Render(d *warp.Device, opts Options) (string, error) {
 				return "", fmt.Errorf("unknown variant %d", opts.Variant)
 			}
 		}
-		conf = removeReserved(conf)
-		hdr := headerValues(d.Reserved)
+		// H1..H4 stay at the stock 1..4: Zero Trust only accepts packets whose
+		// reserved bytes are zero (see removeReserved).
 		var base strings.Builder
 		for _, p := range awg.WarpAWG2 {
-			v := p.Value
-			if h, ok := hdr[p.Key]; ok {
-				v = h
-			}
-			base.WriteString(p.Key + " = " + v + "\n")
+			base.WriteString(p.Key + " = " + p.Value + "\n")
 		}
 		return strings.Replace(conf, "[Peer]", base.String()+masking+"\n\n[Peer]", 1), nil
 	default:

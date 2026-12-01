@@ -23,7 +23,7 @@ func TestWireGuard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out, "\nReserved = ") || !strings.Contains(out, "# Reserved = 1, 2, 3") || !strings.Contains(out, "Endpoint = 162.159.193.10:2408") {
+	if strings.Contains(out, "Reserved") || !strings.Contains(out, "Endpoint = 162.159.193.10:2408") {
 		t.Fatalf("unexpected config:\n%s", out)
 	}
 }
@@ -34,7 +34,7 @@ func TestAmneziaVariants(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"Jc = 4", "Jmin = 40", "Jmax = 70", "H1 = 50462977", "H2 = 50462978", "H3 = 50462979", "H4 = 50462980", "I1 = <b 0x", "\n\n[Peer]"} {
+		for _, want := range []string{"Jc = 4", "Jmin = 40", "Jmax = 70", "H1 = 1\n", "H2 = 2\n", "H3 = 3\n", "H4 = 4\n", "I1 = <b 0x", "\n\n[Peer]"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("variant %d missing %q", v, want)
 			}
@@ -50,7 +50,7 @@ func TestWireSock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "Ip = quic") || !strings.Contains(out, "H1 = 50462977") || strings.Contains(out, "I1 = ") || strings.Contains(out, "Reserved") {
+	if !strings.Contains(out, "Ip = quic") || !strings.Contains(out, "H1 = 1\n") || strings.Contains(out, "I1 = ") || strings.Contains(out, "Reserved") {
 		t.Fatalf("unexpected wiresock config:\n%s", out)
 	}
 }
@@ -68,15 +68,14 @@ func TestEndpointOverride(t *testing.T) {
 	}
 }
 
-func TestHeaderValues(t *testing.T) {
-	zero := headerValues([]int{0, 0, 0})
-	for i, want := range []string{"1", "2", "3", "4"} {
-		if got := zero["H"+string(rune('1'+i))]; got != want {
-			t.Errorf("zero client_id H%d = %s, want %s", i+1, got, want)
-		}
+func TestLegacyEngageEndpoint(t *testing.T) {
+	d := sample()
+	d.Endpoint = "engage.cloudflareclient.com:2408"
+	out, err := Render(d, Options{Format: FormatWireGuard})
+	if err != nil {
+		t.Fatal(err)
 	}
-	// client_id bytes 0xAB 0xCD 0xEF -> little-endian 01 AB CD EF.
-	if got := headerValues([]int{0xAB, 0xCD, 0xEF})["H1"]; got != "4023233281" {
-		t.Errorf("H1 = %s, want 4023233281", got)
+	if !strings.Contains(out, "Endpoint = "+DefaultZTEndpoint+":2408") {
+		t.Fatalf("legacy endpoint not migrated:\n%s", out)
 	}
 }

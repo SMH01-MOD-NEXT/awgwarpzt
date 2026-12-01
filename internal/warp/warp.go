@@ -44,16 +44,58 @@ type Device struct {
 	Token      string `json:"device_token,omitempty"`
 }
 
+// peerEndpoint is the WARP peer endpoint block. For Zero Trust devices V4/V6
+// carry the real tunnel address (162.159.193.x / 2606:4700:100::) with a
+// placeholder port 0, while Host is the generic engage.cloudflareclient.com
+// name that resolves to the consumer range and never answers ZT handshakes.
+type peerEndpoint struct {
+	Host  string `json:"host"`
+	V4    string `json:"v4"`
+	V6    string `json:"v6"`
+	Ports []int  `json:"ports"`
+}
+
+// pickEndpoint returns ip:port for the tunnel, preferring the explicit IPv4
+// address over the hostname.
+func pickEndpoint(e peerEndpoint) (string, error) {
+	port := 0
+	if reHostPort.MatchString(e.Host) {
+		port, _ = strconv.Atoi(e.Host[strings.LastIndex(e.Host, ":")+1:])
+	}
+	if port < 1 || port > 65535 {
+		port = 0
+		for _, p := range e.Ports {
+			if p >= 1 && p <= 65535 {
+				port = p
+				break
+			}
+		}
+	}
+	if port == 0 {
+		port = 2408
+	}
+	if v4 := e.V4; v4 != "" {
+		if i := strings.LastIndex(v4, ":"); i >= 0 {
+			v4 = v4[:i]
+		}
+		if validIPv4(v4) {
+			return v4 + ":" + strconv.Itoa(port), nil
+		}
+	}
+	if !reHostPort.MatchString(e.Host) {
+		return "", errors.New("invalid WARP response: no endpoint")
+	}
+	return e.Host[:strings.LastIndex(e.Host, ":")] + ":" + strconv.Itoa(port), nil
+}
+
 type regResponse struct {
 	ID     string `json:"id"`
 	Token  string `json:"token"`
 	Config struct {
 		ClientID string `json:"client_id"`
 		Peers    []struct {
-			PublicKey string `json:"public_key"`
-			Endpoint  struct {
-				Host string `json:"host"`
-			} `json:"endpoint"`
+			PublicKey string       `json:"public_key"`
+			Endpoint  peerEndpoint `json:"endpoint"`
 		} `json:"peers"`
 		Interface struct {
 			Addresses struct {
@@ -185,13 +227,15 @@ func toDevice(priv string, r *regResponse) (*Device, error) {
 		return nil, errors.New("invalid WARP response: no peers")
 	}
 	peer := r.Config.Peers[0]
-	endpoint := peer.Endpoint.Host
 	ip := r.Config.Interface.Addresses
-	if !reKey.MatchString(priv) || !reKey.MatchString(peer.PublicKey) || !reHostPort.MatchString(endpoint) {
+	if !reKey.MatchString(priv) || !reKey.MatchString(peer.PublicKey) {
 		return nil, errors.New("invalid WARP response")
 	}
-	port, err := strconv.Atoi(endpoint[strings.LastIndex(endpoint, ":")+1:])
-	if err != nil || port < 1 || port > 65535 || !validIPv4(ip.V4) {
+	endpoint, err := pickEndpoint(peer.Endpoint)
+	if err != nil {
+		return nil, err
+	}
+	if !validIPv4(ip.V4) {
 		return nil, errors.New("invalid WARP address")
 	}
 	if ip.V6 != "" && !strings.Contains(ip.V6, ":") {

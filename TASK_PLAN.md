@@ -6,6 +6,9 @@
 - [x] Core packages: i18n, awg, endpoints, warp, auth, config, profile
 - [x] Interactive CLI + entry point
 - [x] Unit tests (golden QUIC vector, config formats, endpoints, auth parsing, profiles, locales)
-- [/] CI workflow: written to ci/build.yml; must be moved to .github/workflows/build.yml (token lacks `workflow` scope)
-- [ ] Green CI run (first real compile of the code)
-- [ ] Live test: Access OTP login + ZT registration against a real team
+- [x] CI workflow in .github/workflows/build.yml (incl. Android/Termux NDK build)
+- [x] Green CI run
+- [x] Live test: Access OTP login + ZT registration against a real team
+- [x] Find why ZT tunnel gets no replies: userspace handshake probe showed ZT answers only on peers[0].endpoint.v4 (162.159.193.x) with reserved = 0; client_id in data packets triggers a 0xCF error
+- [x] Use endpoint.v4, stock H1..H4, drop Reserved, migrate old engage.cloudflareclient.com profiles
+- [ ] Confirm the generated AWG config connects on the user's devices

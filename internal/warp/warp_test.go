@@ -16,19 +16,16 @@ func TestToDevice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	type peer = struct {
-		PublicKey string `json:"public_key"`
-		Endpoint  struct {
-			Host string `json:"host"`
-		} `json:"endpoint"`
-	}
-	var p peer
-	p.PublicKey = pub
-	p.Endpoint.Host = "162.159.193.10:2408"
-	r.Config.Peers = append(r.Config.Peers, p)
+	r.Config.Peers = append(r.Config.Peers, struct {
+		PublicKey string       `json:"public_key"`
+		Endpoint  peerEndpoint `json:"endpoint"`
+	}{PublicKey: pub, Endpoint: peerEndpoint{Host: "engage.cloudflareclient.com:2408", V4: "162.159.193.4:0", Ports: []int{2408, 500}}})
 	d, err := toDevice(priv, &r)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if d.Endpoint != "162.159.193.4:2408" {
+		t.Fatalf("endpoint = %s, want the v4 tunnel address", d.Endpoint)
 	}
 	if d.Reserved[0] != 1 || d.Reserved[1] != 2 || d.Reserved[2] != 3 {
 		t.Fatalf("reserved = %v", d.Reserved)
