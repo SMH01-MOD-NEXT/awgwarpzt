@@ -6,6 +6,6 @@
 - [x] Core packages: i18n, awg, endpoints, warp, auth, config, profile
 - [x] Interactive CLI + entry point
 - [x] Unit tests (golden QUIC vector, config formats, endpoints, auth parsing, profiles, locales)
-- [x] CI workflow (vet + test, 9-target matrix build, tagged release with SHA256SUMS)
-- [/] Green CI run
+- [/] CI workflow: written to ci/build.yml; must be moved to .github/workflows/build.yml (token lacks `workflow` scope)
+- [ ] Green CI run (first real compile of the code)
 - [ ] Live test: Access OTP login + ZT registration against a real team
