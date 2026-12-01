@@ -75,6 +75,14 @@ The scan only checks the handshake from one network; results from your ISP
 may differ. Every config in the ZIP contains your private key, so keep it
 private.
 
+### Verified endpoints (default)
+
+The default set is 54 endpoints that carried real traffic through the Zero
+Trust tunnel in a Throne test (2026-12-01), best latency first; all of them are
+in 162.159.193.x. Pressing Enter at the endpoint prompt uses the best one
+(`162.159.193.4:1180`), `l` prints the list, `r` keeps the registered endpoint.
+The ZIP export offers verified / passed / all, with verified as the default.
+
 ## Endpoint tester (`awgwarpzt test`)
 
 Checks endpoints from your own network without root, TUN or importing configs:
@@ -83,14 +91,15 @@ WireGuard handshake with your profile key and pings `1.1.1.1` *through the
 encrypted tunnel* (ICMP inside the tunnel), so a result means the data path works.
 
 ```sh
-awgwarpzt test                          # all 1052 built-in IPs, best 40 shown
-awgwarpzt test -set passed              # only the 877 that passed the scan
+awgwarpzt test                          # the 54 verified endpoints (default set)
+awgwarpzt test -set passed              # the 877 that passed the handshake scan
+awgwarpzt test -set all                 # all 1052 scanned IPs
 awgwarpzt test -csv result.csv -zip working.zip   # save results + configs of working IPs
 awgwarpzt test -endpoints 162.159.193.4,8.39.204.1:500
 awgwarpzt test -file my-ips.txt -j 8 -count 5
 ```
 
-Flags: `-profile`, `-set all|passed`, `-endpoints`, `-file` (one `host[:port]`
+Flags: `-profile`, `-set verified|passed|all`, `-endpoints`, `-file` (one `host[:port]`
 per line, port defaults to 2408), `-target` (IPv4 to ping), `-count`, `-timeout`,
 `-j` (parallel endpoints, default 16), `-retry` (extra passes for failures,
 default 2), `-variant 0..3` (masking: none, QUIC preset, fresh QUIC, SIP),
@@ -154,6 +163,14 @@ Smart DNS — сторонние сервисы, адреса меняются; 
 Скан проверяет только handshake из одной сети, у вашего провайдера результат
 может отличаться. В каждом конфиге лежит приватный ключ, не публикуйте архив.
 
+#### Проверенные эндпоинты (по умолчанию)
+
+Набор по умолчанию — 54 эндпоинта, через которые в тесте Throne (2026-12-01) реально
+шёл трафик, отсортированы по задержке; все из 162.159.193.x. Enter на вопросе об
+эндпоинте берёт лучший (`162.159.193.4:1180`), `l` показывает список, `r` оставляет
+эндпоинт с регистрации. В экспорте ZIP выбор: проверенные / прошедшие / все, по
+умолчанию — проверенные.
+
 ### Тестер эндпоинтов (`awgwarpzt test`)
 
 Проверяет эндпоинты из вашей сети без root, TUN и импорта конфигов: на каждый
@@ -162,14 +179,15 @@ WireGuard handshake вашим ключом и пинг `1.1.1.1` *внутри 
 результат значит, что трафик реально ходит.
 
 ```sh
-awgwarpzt test                          # все 1052 встроенных IP, показ лучших 40
-awgwarpzt test -set passed              # только 877 прошедших скан
+awgwarpzt test                          # 54 проверенных эндпоинта (набор по умолчанию)
+awgwarpzt test -set passed              # 877 прошедших скан handshake
+awgwarpzt test -set all                 # все 1052 просканированных IP
 awgwarpzt test -csv result.csv -zip working.zip   # результаты + конфиги рабочих IP
 awgwarpzt test -endpoints 162.159.193.4,8.39.204.1:500
 awgwarpzt test -file my-ips.txt -j 8 -count 5
 ```
 
-Флаги: `-profile`, `-set all|passed`, `-endpoints`, `-file` (по `хост[:порт]` на
+Флаги: `-profile`, `-set verified|passed|all`, `-endpoints`, `-file` (по `хост[:порт]` на
 строку, порт по умолчанию 2408), `-target`, `-count`, `-timeout`, `-j`
 (параллельно, по умолчанию 16), `-retry` (повторные проходы, по умолчанию 2),
 `-variant 0..3` (маскировка: нет, QUIC-пресет, свежий QUIC, SIP), `-top`,

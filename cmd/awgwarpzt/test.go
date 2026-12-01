@@ -81,9 +81,13 @@ func loadTargets(list, file, set string) ([]target, error) {
 			return nil, err
 		}
 		return parseTargets(lines)
-	case set == "all" || set == "passed":
+	case set == "verified" || set == "all" || set == "passed":
+		cands := endpoints.ZTVerified()
+		if set != "verified" {
+			cands = endpoints.ZTCandidates(set == "passed")
+		}
 		var out []target
-		for _, c := range endpoints.ZTCandidates(set == "passed") {
+		for _, c := range cands {
 			out = append(out, target{c.Host, c.Port})
 		}
 		return out, nil
@@ -120,7 +124,7 @@ func runTest(args []string) int {
 	fs := flag.NewFlagSet("test", flag.ContinueOnError)
 	lang := fs.String("lang", "", "UI language (en, ru)")
 	name := fs.String("profile", "", "profile name (default: first saved profile)")
-	set := fs.String("set", "all", "built-in endpoint set: all or passed")
+	set := fs.String("set", "verified", "built-in endpoint set: verified, passed or all")
 	list := fs.String("endpoints", "", "comma-separated host[:port] list instead of -set")
 	file := fs.String("file", "", "file with one host[:port] per line instead of -set")
 	pingTarget := fs.String("target", "1.1.1.1", "IPv4 address pinged through the tunnel")

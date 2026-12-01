@@ -283,21 +283,18 @@ func (u *UI) exportZip() {
 	if p == nil || p.Device == nil {
 		return
 	}
-	passed, all := endpoints.ZTCandidates(true), endpoints.ZTCandidates(false)
-	fmt.Println("  " + fmt.Sprintf(i18n.T("export_set_list"), len(passed), len(all)))
+	sets := [][]endpoints.Candidate{endpoints.ZTVerified(), endpoints.ZTCandidates(true), endpoints.ZTCandidates(false)}
+	fmt.Println("  " + fmt.Sprintf(i18n.T("export_set_list"), len(sets[0]), len(sets[1]), len(sets[2])))
 	s, ok := u.prompt("export_select_set")
 	if !ok {
 		return
 	}
-	n, valid := readChoice(s, 2, 2)
+	n, valid := readChoice(s, 1, len(sets))
 	if !valid {
 		fmt.Println(i18n.T("choose_invalid"))
 		return
 	}
-	set := all
-	if n == 1 {
-		set = passed
-	}
+	set := sets[n-1]
 	opts, ok := u.askOptions()
 	if !ok {
 		return
@@ -358,7 +355,8 @@ func (u *UI) askOptions() (config.Options, bool) {
 }
 
 // askEndpoint reads an optional endpoint override as host or host:port.
-// Typing "l" prints the endpoints that answered the Zero Trust handshake.
+// Enter picks the best verified endpoint, "l" lists them, "r" keeps the
+// endpoint stored at registration.
 func (u *UI) askEndpoint() (string, int, bool) {
 	for {
 		s, ok := u.prompt("gen_endpoint")
@@ -366,8 +364,16 @@ func (u *UI) askEndpoint() (string, int, bool) {
 			return "", 0, false
 		}
 		if strings.EqualFold(s, "l") {
-			printPassed()
+			printVerified()
 			continue
+		}
+		if s == "" {
+			// Default: the best endpoint of the verified set.
+			best := endpoints.ZTVerified()[0]
+			return best.Host, best.Port, true
+		}
+		if strings.EqualFold(s, "r") {
+			return "", 0, true // keep the endpoint stored at registration
 		}
 		host, port, err := SplitEndpoint(s)
 		if err != nil {
@@ -413,12 +419,13 @@ func SplitEndpoint(s string) (string, int, error) {
 	return s[:i], n, nil
 }
 
-// printPassed lists the endpoints that answered the scan, one IP per line.
-func printPassed() {
-	fmt.Printf(i18n.T("endpoints_passed_header")+"\n", endpoints.ZTCheckedAt)
+// printVerified lists the verified endpoints, best latency first, grouping
+// ports of the same IP on one line.
+func printVerified() {
+	fmt.Printf(i18n.T("endpoints_verified_header")+"\n", endpoints.ZTVerifiedAt)
 	var order []string
 	ports := map[string][]string{}
-	for _, c := range endpoints.ZTCandidates(true) {
+	for _, c := range endpoints.ZTVerified() {
 		if _, seen := ports[c.Host]; !seen {
 			order = append(order, c.Host)
 		}

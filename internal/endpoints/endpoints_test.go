@@ -1,6 +1,9 @@
 package endpoints
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 func TestValidatePort(t *testing.T) {
 	if !ValidatePort(2408) {
@@ -45,6 +48,34 @@ func TestZTCandidates(t *testing.T) {
 	for _, c := range passed {
 		if !c.Passed {
 			t.Errorf("%+v not marked passed", c)
+		}
+	}
+}
+
+func TestZTVerified(t *testing.T) {
+	v := ZTVerified()
+	if len(v) == 0 {
+		t.Fatal("verified set is empty")
+	}
+	all := map[string]Candidate{}
+	for _, c := range ZTCandidates(false) {
+		all[c.Host+":"+strconv.Itoa(c.Port)] = c
+	}
+	seen := map[string]bool{}
+	for _, c := range v {
+		key := c.Host + ":" + strconv.Itoa(c.Port)
+		if seen[key] {
+			t.Errorf("duplicate %s", key)
+		}
+		seen[key] = true
+		if h, err := NormalizeHost(c.Host); err != nil || h != c.Host || !ValidatePort(c.Port) {
+			t.Errorf("bad verified endpoint %s (%v)", key, err)
+		}
+		if !c.Verified || !c.Passed {
+			t.Errorf("%s flags: %+v", key, c)
+		}
+		if a, ok := all[key]; ok && !a.Verified {
+			t.Errorf("%s not marked verified in ZTCandidates", key)
 		}
 	}
 }

@@ -16,3 +16,4 @@
 - [x] Built-in list of Zero Trust endpoints that passed the handshake scan
 - [x] Bulk ZIP export (one config per checked endpoint)
 - [x] On-device endpoint tester: `awgwarpzt test` (handshake + in-tunnel ping, CSV/ZIP)
+- [x] Verified endpoint set (54, Throne test) as the default for tester, ZIP export and generator

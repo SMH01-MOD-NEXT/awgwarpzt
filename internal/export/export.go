@@ -48,7 +48,7 @@ func WriteZip(w io.Writer, d *warp.Device, base config.Options, cands []endpoint
 	zw := zip.NewWriter(w)
 	used := map[string]bool{}
 	var index strings.Builder
-	index.WriteString("file,endpoint,handshake_passed\n")
+	index.WriteString("file,endpoint,handshake_passed,verified\n")
 	for _, c := range cands {
 		opts := base
 		opts.Endpoint, opts.Port = c.Host, c.Port
@@ -74,7 +74,7 @@ func WriteZip(w io.Writer, d *warp.Device, base config.Options, cands []endpoint
 		if err := writeEntry(zw, file, []byte(conf), now); err != nil {
 			return 0, err
 		}
-		fmt.Fprintf(&index, "%s,%s:%d,%t\n", file, c.Host, c.Port, c.Passed)
+		fmt.Fprintf(&index, "%s,%s:%d,%t,%t\n", file, c.Host, c.Port, c.Passed, c.Verified)
 	}
 	if err := writeEntry(zw, IndexFile, []byte(index.String()), now); err != nil {
 		return 0, err
