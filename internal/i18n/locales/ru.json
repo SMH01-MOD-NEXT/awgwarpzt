@@ -69,5 +69,20 @@
   "export_select_set": "Эндпоинты [2]:",
   "export_output": "ZIP-файл [%s]:",
   "export_written": "Записано конфигов: %d в %s",
-  "endpoints_passed_header": "Эндпоинты, ответившие на Zero Trust handshake (скан от %s):"
+  "endpoints_passed_header": "Эндпоинты, ответившие на Zero Trust handshake (скан от %s):",
+  "test_start": "Проверяю %d эндпоинтов, профиль %q: handshake + %d пинга до %s через туннель (Ctrl+C — остановить и показать результат)",
+  "test_progress": "Проверено %d/%d, работает %d",
+  "test_retry": "Повторяю для %d эндпоинтов без ответа на пинг",
+  "test_table_header": "   #  Эндпоинт                Хендшейк   Пинг ср.   Потери",
+  "test_more": "      ... и ещё %d (все — через -top 0 или -csv)",
+  "test_summary": "Работают (пинг есть): %d   Только handshake, без пинга: %d   Не отвечают: %d   Всего: %d",
+  "test_interrupted": "Прервано: %d эндпоинтов не проверено",
+  "test_hint_no_ping": "Handshake проходит, но пинги без ответа: попробуйте другой -target или проверьте сетевые политики Gateway.",
+  "test_csv_written": "Результаты записаны в %s",
+  "test_bad_set": "неизвестный набор эндпоинтов %q (all или passed)",
+  "test_bad_target": "цель пинга %q должна быть IPv4-адресом",
+  "test_bad_dns": "неизвестный DNS-пресет %q",
+  "test_no_profile": "нет сохранённого профиля: сначала залогиньтесь (запустите awgwarpzt)",
+  "test_profile_not_found": "профиль %q не найден",
+  "test_no_endpoints": "нет эндпоинтов для проверки"
 }

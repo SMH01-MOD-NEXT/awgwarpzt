@@ -15,4 +15,4 @@
 - [x] DNS presets (public, filtering, smart DNS) + custom DNS in config generation
 - [x] Built-in list of Zero Trust endpoints that passed the handshake scan
 - [x] Bulk ZIP export (one config per checked endpoint)
-- [ ] On-device handshake scanner command
+- [x] On-device endpoint tester: `awgwarpzt test` (handshake + in-tunnel ping, CSV/ZIP)

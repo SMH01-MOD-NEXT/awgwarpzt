@@ -75,6 +75,31 @@ The scan only checks the handshake from one network; results from your ISP
 may differ. Every config in the ZIP contains your private key, so keep it
 private.
 
+## Endpoint tester (`awgwarpzt test`)
+
+Checks endpoints from your own network without root, TUN or importing configs:
+for every endpoint it sends the AmneziaWG masking packets, completes a real
+WireGuard handshake with your profile key and pings `1.1.1.1` *through the
+encrypted tunnel* (ICMP inside the tunnel), so a result means the data path works.
+
+```sh
+awgwarpzt test                          # all 1052 built-in IPs, best 40 shown
+awgwarpzt test -set passed              # only the 877 that passed the scan
+awgwarpzt test -csv result.csv -zip working.zip   # save results + configs of working IPs
+awgwarpzt test -endpoints 162.159.193.4,8.39.204.1:500
+awgwarpzt test -file my-ips.txt -j 8 -count 5
+```
+
+Flags: `-profile`, `-set all|passed`, `-endpoints`, `-file` (one `host[:port]`
+per line, port defaults to 2408), `-target` (IPv4 to ping), `-count`, `-timeout`,
+`-j` (parallel endpoints, default 16), `-retry` (extra passes for failures,
+default 2), `-variant 0..3` (masking: none, QUIC preset, fresh QUIC, SIP),
+`-top`, `-csv`, `-zip` with `-format` and `-dns`. Ctrl+C stops and prints
+what was measured so far.
+
+All sessions use the same device key; with many parallel sessions some replies
+get lost, which the retry pass fixes. Lower `-j` on slow or lossy links.
+
 ## Environment
 
 - `AWGWARPZT_LANG` — `en` / `ru`.
@@ -128,3 +153,28 @@ Smart DNS — сторонние сервисы, адреса меняются; 
 
 Скан проверяет только handshake из одной сети, у вашего провайдера результат
 может отличаться. В каждом конфиге лежит приватный ключ, не публикуйте архив.
+
+### Тестер эндпоинтов (`awgwarpzt test`)
+
+Проверяет эндпоинты из вашей сети без root, TUN и импорта конфигов: на каждый
+эндпоинт отправляются пакеты маскировки AmneziaWG, выполняется настоящий
+WireGuard handshake вашим ключом и пинг `1.1.1.1` *внутри туннеля*, то есть
+результат значит, что трафик реально ходит.
+
+```sh
+awgwarpzt test                          # все 1052 встроенных IP, показ лучших 40
+awgwarpzt test -set passed              # только 877 прошедших скан
+awgwarpzt test -csv result.csv -zip working.zip   # результаты + конфиги рабочих IP
+awgwarpzt test -endpoints 162.159.193.4,8.39.204.1:500
+awgwarpzt test -file my-ips.txt -j 8 -count 5
+```
+
+Флаги: `-profile`, `-set all|passed`, `-endpoints`, `-file` (по `хост[:порт]` на
+строку, порт по умолчанию 2408), `-target`, `-count`, `-timeout`, `-j`
+(параллельно, по умолчанию 16), `-retry` (повторные проходы, по умолчанию 2),
+`-variant 0..3` (маскировка: нет, QUIC-пресет, свежий QUIC, SIP), `-top`,
+`-csv`, `-zip` вместе с `-format` и `-dns`. Ctrl+C останавливает и показывает
+уже измеренное.
+
+Все сессии идут с одним ключом устройства; при большом параллелизме часть
+ответов теряется, это исправляет повторный проход. На медленной сети уменьшите `-j`.
