@@ -15,6 +15,7 @@ import (
 
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/auth"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/config"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/dns"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/endpoints"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/i18n"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/profile"
@@ -272,6 +273,9 @@ func (u *UI) generate() {
 			return
 		}
 	}
+	if opts.DNS, ok = u.chooseDNS(); !ok {
+		return
+	}
 	if s, ok = u.prompt("gen_endpoint"); !ok {
 		return
 	}
@@ -310,6 +314,46 @@ func (u *UI) generate() {
 		return
 	}
 	fmt.Printf(i18n.T("gen_written")+"\n", s)
+}
+
+// chooseDNS shows the DNS presets grouped by purpose and returns the chosen
+// servers. The last entry lets the user type their own addresses.
+func (u *UI) chooseDNS() ([]string, bool) {
+	defIdx := 1
+	var group dns.Group
+	for i, p := range dns.Presets {
+		if p.Group != group {
+			group = p.Group
+			fmt.Println("  " + i18n.T("dns_group_"+string(group)))
+		}
+		if p.ID == dns.Default {
+			defIdx = i + 1
+		}
+		fmt.Printf("   %2d. %-26s %s\n", i+1, p.Name, i18n.T("dns_purpose_"+p.ID))
+	}
+	custom := len(dns.Presets) + 1
+	fmt.Printf("   %2d. %s\n", custom, i18n.T("dns_custom"))
+	s, ok := u.prompt("gen_select_dns", defIdx)
+	if !ok {
+		return nil, false
+	}
+	n, valid := readChoice(s, defIdx, custom)
+	if !valid {
+		fmt.Println(i18n.T("choose_invalid"))
+		return nil, false
+	}
+	if n < custom {
+		return dns.Presets[n-1].Servers, true
+	}
+	if s, ok = u.prompt("gen_dns_custom"); !ok {
+		return nil, false
+	}
+	servers, err := dns.ParseList(s)
+	if err != nil {
+		u.errf(err)
+		return nil, false
+	}
+	return servers, true
 }
 
 func (u *UI) language() {

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/awg"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/dns"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/endpoints"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/warp"
 )
@@ -29,13 +30,14 @@ const DefaultZTEndpoint = "162.159.193.4"
 
 // Options controls config rendering.
 type Options struct {
-	Format   string // one of the Format* constants (default amneziawg)
-	Variant  int    // amneziawg masking: 1=QUIC preset, 2=fresh QUIC (default), 3=SIP preset
-	Endpoint string // optional endpoint host override
-	Port     int    // optional UDP port override (0 keeps the registered port)
+	Format   string   // one of the Format* constants (default amneziawg)
+	Variant  int      // amneziawg masking: 1=QUIC preset, 2=fresh QUIC (default), 3=SIP preset
+	Endpoint string   // optional endpoint host override
+	Port     int      // optional UDP port override (0 keeps the registered port)
+	DNS      []string // DNS servers (IP addresses); empty means the default preset
 }
 
-func baseConfig(d *warp.Device) string {
+func baseConfig(d *warp.Device, servers []string) string {
 	addresses := d.AddressV4 + "/32"
 	if d.AddressV6 != "" {
 		addresses += ", " + d.AddressV6 + "/128"
@@ -48,7 +50,7 @@ func baseConfig(d *warp.Device) string {
 	b.WriteString("[Interface]\n")
 	b.WriteString("PrivateKey = " + d.PrivateKey + "\n")
 	b.WriteString("Address = " + addresses + "\n")
-	b.WriteString("DNS = 1.1.1.1\n")
+	b.WriteString("DNS = " + strings.Join(servers, ", ") + "\n")
 	b.WriteString("MTU = 1280\n\n")
 	b.WriteString("[Peer]\n")
 	b.WriteString("PublicKey = " + d.PublicKey + "\n")
@@ -111,13 +113,21 @@ func Render(d *warp.Device, opts Options) (string, error) {
 	if opts.Port < 0 || opts.Port > 65535 {
 		return "", fmt.Errorf("invalid port %d", opts.Port)
 	}
+	servers := opts.DNS
+	if len(servers) == 0 {
+		p, _ := dns.Find(dns.Default)
+		servers = p.Servers
+	}
+	if err := dns.Validate(servers); err != nil {
+		return "", err
+	}
 	if host == "" && strings.HasPrefix(d.Endpoint, legacyEngageHost+":") {
 		host = DefaultZTEndpoint
 	}
 	// Zero Trust answers handshakes with reserved = 0 and replies to data
 	// packets carrying the client_id with a 16-byte 0xCF error instead of
 	// forwarding them, so Reserved is never emitted.
-	conf := removeReserved(applyEndpoint(baseConfig(d), host, opts.Port))
+	conf := removeReserved(applyEndpoint(baseConfig(d, servers), host, opts.Port))
 	switch opts.Format {
 	case FormatWireGuard:
 		return conf, nil

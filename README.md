@@ -49,6 +49,15 @@ awgwarpzt --lang ru  # Russian UI
 awgwarpzt --version
 ```
 
+## DNS presets
+
+When generating a config you pick the `DNS =` servers from presets grouped as
+public (Cloudflare, Google, Quad9, Control D, AdGuard unfiltered, Yandex),
+filtering (ads, malware, family) and smart DNS for geo-blocked services
+(Bezmezhau, GeoHide RU/EU, Comss.one, Astracat, XyZ, Malw.link, Zapret, DNS-AI,
+Xbox DNS), or enter your own IP addresses. Smart DNS services are third-party
+and change addresses often; the list was checked in December 2026.
+
 ## Environment
 
 - `AWGWARPZT_LANG` — `en` / `ru`.
@@ -81,3 +90,10 @@ awgwarpzt
 ```
 
 Для импорта в AmneziaWG один раз выполните `termux-setup-storage` и сохраняйте конфиг в `~/storage/downloads/<имя>.conf`.
+
+### DNS-пресеты
+
+При генерации конфига можно выбрать строку `DNS =` из пресетов: публичные,
+с фильтрацией (реклама, вирусы, семейные) и smart DNS для обхода
+геоблокировок (Bezmezhau, GeoHide, Comss.one и др.), либо ввести свои IP.
+Smart DNS — сторонние сервисы, адреса меняются; список актуален на декабрь 2026.

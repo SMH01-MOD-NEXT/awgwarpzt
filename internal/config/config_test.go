@@ -79,3 +79,17 @@ func TestLegacyEngageEndpoint(t *testing.T) {
 		t.Fatalf("legacy endpoint not migrated:\n%s", out)
 	}
 }
+
+func TestDNS(t *testing.T) {
+	out, err := Render(sample(), Options{Format: FormatWireGuard})
+	if err != nil || !strings.Contains(out, "DNS = 1.1.1.1, 1.0.0.1,") {
+		t.Fatalf("default DNS missing (%v):\n%s", err, out)
+	}
+	out, err = Render(sample(), Options{Format: FormatAmneziaWG, DNS: []string{"181.215.40.49", "31.58.216.201"}})
+	if err != nil || !strings.Contains(out, "DNS = 181.215.40.49, 31.58.216.201\n") {
+		t.Fatalf("custom DNS missing (%v):\n%s", err, out)
+	}
+	if _, err := Render(sample(), Options{DNS: []string{"dns.example.com"}}); err == nil {
+		t.Fatal("expected invalid DNS error")
+	}
+}
