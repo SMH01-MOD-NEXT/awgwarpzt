@@ -15,6 +15,10 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "check" {
+		configureDNS()
+		os.Exit(runCheck(os.Args[2:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "test" {
 		configureDNS()
 		os.Exit(runTest(os.Args[2:]))
