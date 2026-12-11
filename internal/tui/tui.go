@@ -55,7 +55,8 @@ func (u *UI) Run() {
 		{"menu_login", u.login}, {"menu_jwt", u.jwt}, {"menu_warp", u.registerConsumer},
 		{"menu_masque", u.registerMasque}, {"menu_proton", u.registerProton},
 		{"menu_profiles", u.manageProfiles}, {"menu_generate", u.generate},
-		{"menu_export", u.exportZip}, {"menu_check", u.checkConfig}, {"menu_lang", u.language},
+		{"menu_export", u.exportZip}, {"menu_check", u.checkConfig},
+		{"menu_check_batch", u.checkBatch}, {"menu_lang", u.language},
 	}
 	for {
 		fmt.Println()
