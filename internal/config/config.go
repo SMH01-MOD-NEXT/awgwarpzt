@@ -121,7 +121,7 @@ func Render(d *warp.Device, opts Options) (string, error) {
 	if err := dns.Validate(servers); err != nil {
 		return "", err
 	}
-	if host == "" && strings.HasPrefix(d.Endpoint, legacyEngageHost+":") {
+	if host == "" && !d.Consumer && strings.HasPrefix(d.Endpoint, legacyEngageHost+":") {
 		host = DefaultZTEndpoint
 	}
 	// Zero Trust answers handshakes with reserved = 0 and replies to data

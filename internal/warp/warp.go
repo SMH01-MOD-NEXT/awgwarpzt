@@ -42,6 +42,8 @@ type Device struct {
 	Reserved   []int  `json:"reserved"`
 	DeviceID   string `json:"device_id,omitempty"`
 	Token      string `json:"device_token,omitempty"`
+	// Consumer marks a regular (non Zero Trust) WARP device.
+	Consumer bool `json:"consumer,omitempty"`
 }
 
 // peerEndpoint is the WARP peer endpoint block. For Zero Trust devices V4/V6
