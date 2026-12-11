@@ -90,3 +90,18 @@ func writeCSV(path string, rs []check.BatchResult) error {
 	}
 	return f.Close()
 }
+
+// PrintProton reports where the Proton servers of a mass check came from:
+// the cache age, a missing cache and expired certificates.
+func PrintProton(w io.Writer, cs []ProtonCache) {
+	for _, c := range cs {
+		if c.Fetched.IsZero() {
+			fmt.Fprintf(w, i18n.T("batch_proton_no_cache")+"\n", c.Profile)
+			continue
+		}
+		fmt.Fprintf(w, i18n.T("batch_proton_cache")+"\n", c.Profile, c.Servers, c.Fetched.Format("2006-01-02 15:04"))
+		if c.CertExpired {
+			fmt.Fprintf(w, i18n.T("batch_proton_cert_expired")+"\n", c.Profile)
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/bulk"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/check"
@@ -89,18 +90,12 @@ func (u *UI) checkBatch() {
 		}
 		items, skipped = it, sk
 	} else {
-		pc := protonClient()
-		res, err := bulk.FromProfiles(ctx, u.profiles, bo, pc)
+		res, err := bulk.FromProfiles(u.profiles, bo, time.Now())
 		if err != nil {
 			u.errf(err)
 			return
 		}
-		if res.Dirty {
-			u.saveProfiles()
-		}
-		for _, e := range res.Errors {
-			u.errf(e)
-		}
+		bulk.PrintProton(os.Stdout, res.Proton)
 		items, skipped = res.Items, res.Skipped
 	}
 	if len(skipped) > 0 {

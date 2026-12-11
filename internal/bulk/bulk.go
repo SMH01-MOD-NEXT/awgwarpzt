@@ -5,7 +5,6 @@
 package bulk
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -53,15 +52,24 @@ type Options struct {
 	ZTSet         string   // SetVerified (default), SetPassed or SetAll
 	ProtonPreset  string   // empty means proton.DefaultPreset
 	ProtonPort    int      // 0 means proton.DefaultPort
-	ProtonCountry string   // ISO country code filter, empty means all
+	ProtonCountry string   // ISO country codes, comma-separated; empty means all
 }
 
 // Result is the outcome of FromProfiles.
 type Result struct {
 	Items   []check.Item
-	Skipped []string // profiles that cannot be checked (MASQUE)
-	Errors  []error  // per-profile failures (Proton API), the rest still runs
-	Dirty   bool     // profiles changed (Proton tokens, certificate): save them
+	Skipped []string      // profiles that cannot be checked (MASQUE)
+	Proton  []ProtonCache // the cached server list each Proton profile used
+}
+
+// ProtonCache describes the cached server list a Proton profile was checked
+// with. Mass checks never call the Proton API: where Proton is blocked the
+// configs still have to be testable.
+type ProtonCache struct {
+	Profile     string
+	Servers     int       // servers after the country filter
+	Fetched     time.Time // zero: nothing cached yet
+	CertExpired bool      // the servers will likely reject the key
 }
 
 // ErrBadSet reports an unknown endpoint set name.
@@ -139,9 +147,10 @@ func endpointName(profileName, host string, port int) string {
 	return profileName + " " + net.JoinHostPort(host, strconv.Itoa(port))
 }
 
-// FromProfiles builds the items for the saved profiles. pc is used for the
-// Proton server list and may be nil when Proton is not requested.
-func FromProfiles(ctx context.Context, ps []*profile.Profile, o Options, pc *proton.Client) (Result, error) {
+// FromProfiles builds the items for the saved profiles. It works offline:
+// Proton servers come from the cache stored in the profile (see
+// proton.Account.CacheServers). now decides whether a certificate expired.
+func FromProfiles(ps []*profile.Profile, o Options, now time.Time) (Result, error) {
 	var res Result
 	if err := o.Validate(); err != nil {
 		return res, err
@@ -179,27 +188,22 @@ func FromProfiles(ctx context.Context, ps []*profile.Profile, o Options, pc *pro
 				res.Items = append(res.Items, item(GroupZT, endpointName(p.Name, cand.Host, cand.Port), c, err))
 			}
 		case profile.KindProton:
-			if pc == nil {
-				continue
-			}
-			servers, dirty, err := ProtonServers(ctx, pc, p.Proton)
-			res.Dirty = res.Dirty || dirty
-			if err != nil {
-				res.Errors = append(res.Errors, fmt.Errorf("%s: %w", p.Name, err))
-				continue
-			}
+			a := p.Proton
+			pc := ProtonCache{Profile: p.Name, Fetched: a.CachedAt(), CertExpired: a.CertExpired(now)}
 			po := proton.Options{Preset: o.ProtonPreset, Port: o.ProtonPort}
-			for _, srv := range servers {
-				if o.ProtonCountry != "" && !strings.EqualFold(srv.ExitCountry, o.ProtonCountry) {
+			for _, srv := range a.Servers {
+				if !o.wantsCountry(srv.ExitCountry) {
 					continue
 				}
-				c, err := proton.Render(p.Proton, srv, po)
+				c, err := proton.Render(a, srv, po)
 				name := p.Name + " " + srv.Name
 				if srv.City != "" {
 					name += " (" + srv.City + ")"
 				}
 				res.Items = append(res.Items, item(GroupProton, name, c, err))
+				pc.Servers++
 			}
+			res.Proton = append(res.Proton, pc)
 		case profile.KindMasque:
 			res.Skipped = append(res.Skipped, p.Name)
 		}
@@ -207,21 +211,18 @@ func FromProfiles(ctx context.Context, ps []*profile.Profile, o Options, pc *pro
 	return res, nil
 }
 
-// ProtonServers renews a certificate that is about to expire and fetches the
-// server list, refreshing the session if Proton asks for it. dirty tells the
-// caller to save the profiles (new tokens or certificate expiry).
-func ProtonServers(ctx context.Context, c *proton.Client, a *proton.Account) (servers []proton.Server, dirty bool, err error) {
-	if a == nil {
-		return nil, false, errors.New("no Proton account")
+// wantsCountry applies the Proton country filter: a comma-separated list of
+// ISO codes, empty means every country.
+func (o Options) wantsCountry(code string) bool {
+	if strings.TrimSpace(o.ProtonCountry) == "" {
+		return true
 	}
-	if a.CertExpires != 0 && time.Unix(a.CertExpires, 0).Before(time.Now().Add(24*time.Hour)) {
-		if _, err := c.WithAuth(ctx, a, func() error { return c.RegisterCertificate(ctx, a) }); err != nil {
-			return nil, true, err
+	for _, c := range strings.Split(o.ProtonCountry, ",") {
+		if strings.EqualFold(strings.TrimSpace(c), code) {
+			return true
 		}
-		dirty = true
 	}
-	refreshed, err := c.WithAuth(ctx, a, func() (e error) { servers, e = c.FetchServers(ctx, a); return })
-	return servers, dirty || refreshed, err
+	return false
 }
 
 // FromPaths builds items from config files and directories (every *.conf

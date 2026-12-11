@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/masque"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/profile"
@@ -33,7 +34,7 @@ func TestFromProfiles(t *testing.T) {
 	pr := &profile.Profile{Name: "pr", Proton: &proton.Account{UID: "u"}}
 	ps := []*profile.Profile{zt, wp, mq, pr}
 
-	res, err := FromProfiles(t.Context(), ps, Options{}, nil)
+	res, err := FromProfiles(ps, Options{}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func TestFromProfiles(t *testing.T) {
 		t.Errorf("skipped %v", res.Skipped)
 	}
 
-	res, err = FromProfiles(t.Context(), ps, Options{Kinds: []string{GroupZT}, ZTSet: SetAll, Format: "wireguard"}, nil)
+	res, err = FromProfiles(ps, Options{Kinds: []string{GroupZT}, ZTSet: SetAll, Format: "wireguard"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,4 +123,38 @@ func TestFromPaths(t *testing.T) {
 		t.Error("missing path accepted")
 	}
 	_ = base64.StdEncoding
+}
+
+func TestFromProfilesProtonCache(t *testing.T) {
+	now := time.Now()
+	srv := func(name, cc string) proton.Server {
+		return proton.Server{ID: name, Name: name, ExitCountry: cc, City: "C", EntryIP: "185.107.56.10", PublicKey: key(t)}
+	}
+	a := &proton.Account{UID: "u", PrivateKey: key(t), CertExpires: now.Add(-time.Hour).Unix()}
+	a.CacheServers([]proton.Server{srv("NL-FREE#1", "NL"), srv("DE-FREE#1", "DE"), srv("JP-FREE#1", "JP")}, now)
+	empty := &proton.Account{UID: "v", PrivateKey: key(t)}
+	ps := []*profile.Profile{{Name: "pr", Proton: a}, {Name: "new", Proton: empty}}
+
+	o := Options{Kinds: []string{GroupProton}, ProtonPreset: proton.DefaultPreset, ProtonPort: proton.DefaultPort, ProtonCountry: "nl, de"}
+	res, err := FromProfiles(ps, o, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != 2 {
+		t.Fatalf("%d items, want 2 (NL + DE)", len(res.Items))
+	}
+	for _, it := range res.Items {
+		if it.Err != nil || it.Group != GroupProton {
+			t.Errorf("%s: group %s, err %v", it.Name, it.Group, it.Err)
+		}
+	}
+	if len(res.Proton) != 2 {
+		t.Fatalf("proton cache info %+v", res.Proton)
+	}
+	if c := res.Proton[0]; c.Profile != "pr" || c.Servers != 2 || c.Fetched.IsZero() || !c.CertExpired {
+		t.Errorf("pr cache info %+v", c)
+	}
+	if c := res.Proton[1]; c.Profile != "new" || c.Servers != 0 || !c.Fetched.IsZero() || c.CertExpired {
+		t.Errorf("new cache info %+v", c)
+	}
 }

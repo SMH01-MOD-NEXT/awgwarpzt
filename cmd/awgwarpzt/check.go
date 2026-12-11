@@ -5,7 +5,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"net/http"
 	"net/netip"
 	"os"
 	"os/signal"
@@ -147,20 +146,12 @@ func checkBatch(paths []string, useProfiles bool, bo bulk.Options, ro bulk.RunOp
 			fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), fmt.Sprintf(i18n.T("test_profile_not_found"), bo.Profile))
 			return 2
 		}
-		pc := &proton.Client{HTTP: &http.Client{Timeout: 60 * time.Second}}
-		res, err := bulk.FromProfiles(ctx, ps, bo, pc)
+		res, err := bulk.FromProfiles(ps, bo, time.Now())
 		if err != nil {
 			fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), err)
 			return 2
 		}
-		if res.Dirty {
-			if err := profile.Save(ps); err != nil {
-				fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), err)
-			}
-		}
-		for _, e := range res.Errors {
-			fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), e)
-		}
+		bulk.PrintProton(os.Stdout, res.Proton)
 		items, skipped = append(items, res.Items...), append(skipped, res.Skipped...)
 	}
 	if len(skipped) > 0 {
