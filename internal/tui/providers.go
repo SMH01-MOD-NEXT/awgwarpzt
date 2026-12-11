@@ -240,6 +240,16 @@ func (u *UI) registerProton() {
 		u.errf(err)
 		return
 	}
+	// Cache the free servers right away: later checks (and generation, if
+	// Proton gets blocked) work from this list without the API.
+	fmt.Println(i18n.T("proton_fetching"))
+	if servers, err := c.FetchServers(ctx, a); err != nil {
+		u.errf(err)
+		fmt.Println(i18n.T("proton_cache_failed"))
+	} else {
+		a.CacheServers(servers, time.Now())
+		fmt.Printf(i18n.T("proton_cached")+"\n", len(a.Servers))
+	}
 	u.saveNew("proton", &profile.Profile{Proton: a})
 }
 
@@ -256,18 +266,23 @@ func (u *UI) generateProton(p *profile.Profile) {
 	// so the server keeps accepting the WireGuard key.
 	if a.CertExpires != 0 && time.Unix(a.CertExpires, 0).Before(time.Now().Add(24*time.Hour)) {
 		fmt.Println(i18n.T("proton_certificate"))
+		// Not fatal: Proton may be blocked here while the certificate is
+		// still valid, and the cached servers below still work.
 		if _, err := c.WithAuth(ctx, a, func() error { return c.RegisterCertificate(ctx, a) }); err != nil {
 			u.errf(err)
-			u.saveProfiles()
-			return
+		} else {
+			dirty = true
 		}
-		dirty = true
 	}
 	fmt.Println(i18n.T("proton_fetching"))
 	var servers []proton.Server
 	refreshed, err := c.WithAuth(ctx, a, func() (e error) { servers, e = c.FetchServers(ctx, a); return })
+	if err == nil {
+		a.CacheServers(servers, time.Now())
+		dirty = true
+	}
 	if refreshed || dirty {
-		u.saveProfiles() // new tokens or certificate expiry
+		u.saveProfiles() // new tokens, certificate expiry or server cache
 	}
 	if err != nil {
 		u.errf(err)
@@ -275,7 +290,11 @@ func (u *UI) generateProton(p *profile.Profile) {
 		if errors.As(err, &ae) && ae.Unauthorized() {
 			fmt.Println(i18n.T("proton_relogin"))
 		}
-		return
+		if len(a.Servers) == 0 {
+			return
+		}
+		fmt.Printf(i18n.T("proton_cache_used")+"\n", len(a.Servers), a.CachedAt().Format("2006-01-02 15:04"))
+		servers = a.Servers
 	}
 	if len(servers) == 0 {
 		fmt.Println(i18n.T("proton_no_servers"))
