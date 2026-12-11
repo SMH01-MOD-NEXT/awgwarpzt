@@ -5,18 +5,29 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net/http"
 	"net/netip"
 	"os"
 	"os/signal"
+	"strings"
 	"time"
 
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/bulk"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/check"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/config"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/i18n"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/profile"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/proton"
 )
 
-// runCheck implements "awgwarpzt check [flags] file.conf": it brings the
-// config up in user space and tests handshake, ping, HTTP response, exit IP
-// and Ookla speed through it.
+// batchHandshakeTimeout is the mass-check default: one handshake attempt
+// (WireGuard re-initiates every 5 s) instead of the single-config 12 s, so
+// dead endpoints do not dominate the run time.
+const batchHandshakeTimeout = 6 * time.Second
+
+// runCheck implements "awgwarpzt check [flags] file.conf" (one config, full
+// report) and the mass check: several files / directories, or -all / -kind
+// for every endpoint of the saved WARP / Zero Trust / Proton profiles.
 func runCheck(args []string) int {
 	for i, a := range args { // apply -lang before the usage text is built
 		if (a == "-lang" || a == "--lang") && i+1 < len(args) {
@@ -35,6 +46,23 @@ func runCheck(args []string) int {
 	noUpload := fs.Bool("no-upload", false, i18n.T("check_flag_no_upload"))
 	server := fs.String("server", "", i18n.T("check_flag_server"))
 	duration := fs.Duration("duration", d.SpeedOpts.Duration, i18n.T("check_flag_duration"))
+	// Mass check.
+	all := fs.Bool("all", false, i18n.T("batch_flag_all"))
+	kind := fs.String("kind", "", i18n.T("batch_flag_kind"))
+	prof := fs.String("profile", "", i18n.T("batch_flag_profile"))
+	warpSet := fs.String("warp-set", bulk.SetSample, i18n.T("batch_flag_warp_set"))
+	ztSet := fs.String("zt-set", bulk.SetVerified, i18n.T("batch_flag_zt_set"))
+	pCountry := fs.String("proton-country", "", i18n.T("batch_flag_proton_country"))
+	pPreset := fs.String("proton-preset", proton.DefaultPreset, i18n.T("batch_flag_proton_preset"))
+	pPort := fs.Int("proton-port", proton.DefaultPort, i18n.T("batch_flag_proton_port"))
+	format := fs.String("format", config.FormatAmneziaWG, i18n.T("batch_flag_format"))
+	variant := fs.Int("variant", 2, i18n.T("batch_flag_variant"))
+	jobs := fs.Int("j", 8, i18n.T("batch_flag_jobs"))
+	retry := fs.Int("retry", 1, i18n.T("batch_flag_retry"))
+	quick := fs.Bool("quick", false, i18n.T("batch_flag_quick"))
+	speedTop := fs.Int("speed-top", 0, i18n.T("batch_flag_speed_top"))
+	top := fs.Int("top", 30, i18n.T("batch_flag_top"))
+	csvPath := fs.String("csv", "", i18n.T("batch_flag_csv"))
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), i18n.T("check_usage"))
 		fs.PrintDefaults()
@@ -42,12 +70,19 @@ func runCheck(args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if fs.NArg() != 1 {
+	batch := *all || *kind != "" || fs.NArg() > 1
+	if fs.NArg() == 1 {
+		if st, err := os.Stat(fs.Arg(0)); err == nil && st.IsDir() {
+			batch = true
+		}
+	}
+	if !batch && fs.NArg() != 1 {
 		fs.Usage()
 		return 2
 	}
 	tgt, err := netip.ParseAddr(*target)
-	if err != nil || *count < 0 || *timeout <= 0 || *hsTimeout <= 0 || *duration <= 0 {
+	if err != nil || *count < 0 || *timeout <= 0 || *hsTimeout <= 0 || *duration <= 0 ||
+		*jobs < 1 || *retry < 0 || *speedTop < 0 || *top < 0 {
 		fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), i18n.T("check_err_flags"))
 		return 2
 	}
@@ -55,10 +90,100 @@ func runCheck(args []string) int {
 	o.Target, o.Count, o.URL, o.Timeout, o.HandshakeTimeout = tgt.Unmap(), *count, *url, *timeout, *hsTimeout
 	o.Speed = !*noSpeed
 	o.SpeedOpts = check.SpeedOptions{ServerID: *server, Duration: *duration, Upload: !*noUpload}
-	if check.IsTerminal(os.Stderr) {
-		o.Progress = os.Stderr
+	if !batch {
+		if check.IsTerminal(os.Stderr) {
+			o.Progress = os.Stderr
+		}
+		return checkFile(fs.Arg(0), o)
 	}
-	return checkFile(fs.Arg(0), o)
+	hsSet := false
+	fs.Visit(func(f *flag.Flag) { hsSet = hsSet || f.Name == "handshake-timeout" })
+	if !hsSet {
+		o.HandshakeTimeout = batchHandshakeTimeout
+	}
+	bo := bulk.Options{Profile: *prof, Format: *format, Variant: *variant, WarpSet: *warpSet, ZTSet: *ztSet,
+		ProtonPreset: *pPreset, ProtonPort: *pPort, ProtonCountry: *pCountry}
+	if *kind != "" {
+		for _, k := range strings.Split(*kind, ",") {
+			if k = strings.TrimSpace(strings.ToLower(k)); k != "" {
+				bo.Kinds = append(bo.Kinds, k)
+			}
+		}
+	}
+	ro := bulk.RunOptions{
+		BatchOptions: check.BatchOptions{Check: o, Jobs: *jobs, Retry: *retry, HTTP: !*quick},
+		SpeedTop:     *speedTop, Top: *top, CSV: *csvPath, Out: os.Stdout,
+	}
+	if check.IsTerminal(os.Stderr) {
+		ro.Status = os.Stderr
+	}
+	return checkBatch(fs.Args(), *all || *kind != "", bo, ro)
+}
+
+func checkBatch(paths []string, useProfiles bool, bo bulk.Options, ro bulk.RunOptions) int {
+	if err := bo.Validate(); err != nil {
+		fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), err)
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	var items []check.Item
+	var skipped []string
+	if len(paths) > 0 {
+		it, sk, err := bulk.FromPaths(paths)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), err)
+			return 1
+		}
+		items, skipped = append(items, it...), append(skipped, sk...)
+	}
+	if useProfiles {
+		ps, err := profile.Load()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), err)
+			return 1
+		}
+		if bo.Profile != "" && !hasProfile(ps, bo.Profile) {
+			fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), fmt.Sprintf(i18n.T("test_profile_not_found"), bo.Profile))
+			return 2
+		}
+		pc := &proton.Client{HTTP: &http.Client{Timeout: 60 * time.Second}}
+		res, err := bulk.FromProfiles(ctx, ps, bo, pc)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), err)
+			return 2
+		}
+		if res.Dirty {
+			if err := profile.Save(ps); err != nil {
+				fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), err)
+			}
+		}
+		for _, e := range res.Errors {
+			fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), e)
+		}
+		items, skipped = append(items, res.Items...), append(skipped, res.Skipped...)
+	}
+	if len(skipped) > 0 {
+		fmt.Printf(i18n.T("batch_skipped_masque")+"\n", strings.Join(skipped, ", "))
+	}
+	if len(items) == 0 {
+		fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), i18n.T("batch_no_items"))
+		return 1
+	}
+	rs := bulk.Run(ctx, items, ro)
+	if n := check.BatchCounts(rs); n[check.StatusOK]+n[check.StatusPartial] > 0 {
+		return 0
+	}
+	return 1
+}
+
+func hasProfile(ps []*profile.Profile, name string) bool {
+	for _, p := range ps {
+		if p.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 func checkFile(path string, o check.Options) int {
