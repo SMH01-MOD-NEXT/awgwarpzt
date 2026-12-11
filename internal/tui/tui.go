@@ -30,6 +30,7 @@ type UI struct {
 	in       *bufio.Scanner
 	profiles []*profile.Profile
 	client   *http.Client
+	lastConf string // last config written in this session, default for the checker
 }
 
 // New creates the UI and loads saved profiles.
@@ -54,7 +55,7 @@ func (u *UI) Run() {
 		{"menu_login", u.login}, {"menu_jwt", u.jwt}, {"menu_warp", u.registerConsumer},
 		{"menu_masque", u.registerMasque}, {"menu_proton", u.registerProton},
 		{"menu_profiles", u.manageProfiles}, {"menu_generate", u.generate},
-		{"menu_export", u.exportZip}, {"menu_lang", u.language},
+		{"menu_export", u.exportZip}, {"menu_check", u.checkConfig}, {"menu_lang", u.language},
 	}
 	for {
 		fmt.Println()
@@ -284,6 +285,7 @@ func (u *UI) generate() {
 		u.errf(err)
 		return
 	}
+	u.lastConf = path
 	fmt.Printf(i18n.T("gen_written")+"\n", path)
 }
 

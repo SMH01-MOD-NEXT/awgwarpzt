@@ -63,6 +63,7 @@ func (u *UI) writeConfig(def, conf string) {
 		u.errf(err)
 		return
 	}
+	u.lastConf = path
 	fmt.Printf(i18n.T("gen_written")+"\n", path)
 }
 
