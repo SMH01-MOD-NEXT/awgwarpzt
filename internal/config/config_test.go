@@ -34,7 +34,7 @@ func TestAmneziaVariants(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"Jc = 4", "Jmin = 40", "Jmax = 70", "H1 = 1\n", "H2 = 2\n", "H3 = 3\n", "H4 = 4\n", "I1 = <b 0x", "\n\n[Peer]"} {
+		for _, want := range []string{"Jc = 6", "Jmin = 10", "Jmax = 50", "H1 = 1\n", "H2 = 2\n", "H3 = 3\n", "H4 = 4\n", "I1 = <b 0x", "\n\n[Peer]"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("variant %d missing %q", v, want)
 			}

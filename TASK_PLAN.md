@@ -17,3 +17,14 @@
 - [x] Bulk ZIP export (one config per checked endpoint)
 - [x] On-device endpoint tester: `awgwarpzt test` (handshake + in-tunnel ping, CSV/ZIP)
 - [x] Verified endpoint set (54, Throne test) as the default for tester, ZIP export and generator
+
+## Consumer WARP, WARP MASQUE, Proton VPN
+
+- [x] Compare AWG params with warp-generation-config (2026-12-10): Jc 4/40/70 -> 6/10/50, new QUIC preset I1, SIP unchanged
+- [x] Update WarpAWG2 + QUIC preset (applies to WARP and Zero Trust)
+- [ ] Consumer WARP registration (no JWT) + WireGuard/AWG/WireSock rendering
+- [ ] WARP MASQUE (consumer only): P-256 enrolment + mihomo YAML
+- [ ] Proton VPN: guest session, Ed25519 cert, server list, Proton-specific AWG presets
+- [ ] Profile kinds (zt, warp, masque, proton) with backwards-compatible storage
+- [ ] TUI menu entries + en/ru strings
+- [ ] Tests, go vet, go build, commits

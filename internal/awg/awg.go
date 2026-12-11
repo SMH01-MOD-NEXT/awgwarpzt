@@ -19,10 +19,11 @@ import (
 type Param struct{ Key, Value string }
 
 // WarpAWG2 are the fixed AmneziaWG v2 obfuscation parameters written for the
-// Cloudflare WARP peer, mirrored from the reference generator.
+// Cloudflare WARP and Zero Trust peers, mirrored from the reference generator
+// warp-generation-config.github.io (script.js, 2026-12-10).
 var WarpAWG2 = []Param{
 	{"S1", "0"}, {"S2", "0"}, {"S3", "0"}, {"S4", "0"},
-	{"Jc", "4"}, {"Jmin", "40"}, {"Jmax", "70"},
+	{"Jc", "6"}, {"Jmin", "10"}, {"Jmax", "50"},
 	{"H1", "1"}, {"H2", "2"}, {"H3", "3"}, {"H4", "4"},
 }
 
