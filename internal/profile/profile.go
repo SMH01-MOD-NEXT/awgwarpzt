@@ -1,8 +1,8 @@
-// Package profile persists registered WARP devices on disk.
+// Package profile persists registered WARP, MASQUE and Proton VPN devices on disk.
 //
 // Security: the store lives in a 0700 directory and is written atomically with
-// 0600 permissions because it contains WireGuard private keys. Access JWTs are
-// never stored.
+// 0600 permissions because it contains private keys and Proton session tokens. Zero Trust
+// access JWTs are never stored.
 package profile
 
 import (
@@ -12,16 +12,42 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/masque"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/proton"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/warp"
 )
 
-// Profile is a saved WARP Zero Trust device.
+// Profile kinds.
+const (
+	KindZT     = "zt"     // Cloudflare WARP Zero Trust (WireGuard / AWG)
+	KindWarp   = "warp"   // regular consumer WARP (WireGuard / AWG)
+	KindMasque = "masque" // regular consumer WARP over MASQUE (mihomo)
+	KindProton = "proton" // Proton VPN guest session (WireGuard / AWG)
+)
+
+// Profile is a saved device. Exactly one of Device, Masque or Proton is set;
+// profiles written by older versions only have Device and are Zero Trust.
 type Profile struct {
-	Name    string       `json:"name"`
-	Team    string       `json:"team,omitempty"`
-	Email   string       `json:"email,omitempty"`
-	Device  *warp.Device `json:"device"`
-	Created time.Time    `json:"created"`
+	Name    string          `json:"name"`
+	Team    string          `json:"team,omitempty"`
+	Email   string          `json:"email,omitempty"`
+	Device  *warp.Device    `json:"device,omitempty"`
+	Masque  *masque.Device  `json:"masque,omitempty"`
+	Proton  *proton.Account `json:"proton,omitempty"`
+	Created time.Time       `json:"created"`
+}
+
+// Kind reports which service the profile belongs to.
+func (p *Profile) Kind() string {
+	switch {
+	case p.Proton != nil:
+		return KindProton
+	case p.Masque != nil:
+		return KindMasque
+	case p.Device != nil && p.Device.Consumer:
+		return KindWarp
+	}
+	return KindZT
 }
 
 type store struct {

@@ -102,7 +102,7 @@ func pickProfile(name string) (*profile.Profile, error) {
 		return nil, err
 	}
 	for _, p := range profiles {
-		if p.Device != nil && (name == "" || p.Name == name) {
+		if p.Kind() == profile.KindZT && (name == "" || p.Name == name) {
 			return p, nil
 		}
 	}
