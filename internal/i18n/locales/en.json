@@ -64,7 +64,7 @@
   "dns_purpose_zapret": "geo-blocked sites and services",
   "dns_purpose_dns-ai": "ChatGPT, Claude; may only answer Russian IPs",
   "dns_purpose_xbox": "Xbox Live and online games only",
-  "menu_export": "Export configs for all endpoints (ZIP)",
+  "menu_export": "Export ZIP: a config for every endpoint / server",
   "export_set_list": "1. Verified endpoints (%d)   2. Passed the handshake scan (%d)   3. All checked (%d)",
   "export_select_set": "Endpoints [1]:",
   "export_output": "ZIP file [%s]:",
@@ -235,5 +235,15 @@
   "tcp_status_skipped": "-",
   "tcp_more": "      ... and %d more (all: -top 0 or -csv)",
   "tcp_summary": "Port open: %d   RST (address reachable, port closed): %d   No reply: %d   Errors: %d   Not checked: %d   Total: %d, addresses: %d (%s)",
-  "tcp_note": "TCPing only shows that the address is reachable (not blocked by IP). Blocking of the WireGuard / AmneziaWG protocol over UDP is visible only in the full check."
+  "tcp_note": "TCPing only shows that the address is reachable (not blocked by IP). Blocking of the WireGuard / AmneziaWG protocol over UDP is visible only in the full check.",
+  "export_warp_set_list": "1. Samples — one address per range (%d configs)   2. All addresses (%d configs)   Ports: %s",
+  "export_proton_skipped": "Skipped servers with broken data: %d",
+  "export_masque": "MASQUE needs no export: the profile has a single config — use \"Generate config\".",
+  "batch_ask_parallel": "Multithreaded check — several configs at once (better off for Proton) [Y/n]:",
+  "batch_ask_save_top": "How many of the best working configs to save after the check [0]:",
+  "batch_save_dir": "Folder for the best configs [%s]:",
+  "batch_saved": "Saved best configs: %d to %s (ranking in %s)",
+  "batch_save_none": "No working configs, nothing to save.",
+  "batch_flag_save": "save the N best working configs to a folder (0 = none)",
+  "batch_flag_save_dir": "folder for -save (default awgwarpzt-best-<date-time>)"
 }

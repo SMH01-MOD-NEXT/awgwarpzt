@@ -258,6 +258,34 @@ func (u *UI) generateProton(p *profile.Profile) {
 	if a == nil {
 		return
 	}
+	servers := u.protonServers(a)
+	if len(servers) == 0 {
+		return
+	}
+	srv, ok := u.pickProtonServer(servers)
+	if !ok {
+		return
+	}
+	o, ok := u.askProtonOptions()
+	if !ok {
+		return
+	}
+	conf, err := proton.Render(a, srv, o)
+	if err != nil {
+		u.errf(err)
+		return
+	}
+	u.writeConfig(DefaultFileName(srv.Name, formatProton), conf)
+}
+
+// protonServers renews a certificate that is about to expire, fetches the
+// free servers and caches them in the profile. When Proton is unreachable it
+// falls back to the cache. nil means there is nothing to use (already
+// reported to the user).
+func (u *UI) protonServers(a *proton.Account) []proton.Server {
+	if a == nil {
+		return nil
+	}
 	c := protonClient()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*requestTimeout)
 	defer cancel()
@@ -291,29 +319,16 @@ func (u *UI) generateProton(p *profile.Profile) {
 			fmt.Println(i18n.T("proton_relogin"))
 		}
 		if len(a.Servers) == 0 {
-			return
+			return nil
 		}
 		fmt.Printf(i18n.T("proton_cache_used")+"\n", len(a.Servers), a.CachedAt().Format("2006-01-02 15:04"))
 		servers = a.Servers
 	}
 	if len(servers) == 0 {
 		fmt.Println(i18n.T("proton_no_servers"))
-		return
+		return nil
 	}
-	srv, ok := u.pickProtonServer(servers)
-	if !ok {
-		return
-	}
-	o, ok := u.askProtonOptions()
-	if !ok {
-		return
-	}
-	conf, err := proton.Render(a, srv, o)
-	if err != nil {
-		u.errf(err)
-		return
-	}
-	u.writeConfig(DefaultFileName(srv.Name, formatProton), conf)
+	return servers
 }
 
 func (u *UI) saveProfiles() {

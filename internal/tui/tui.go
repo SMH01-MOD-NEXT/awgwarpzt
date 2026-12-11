@@ -9,17 +9,20 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/auth"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/bulk"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/config"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/dns"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/endpoints"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/export"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/i18n"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/profile"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/proton"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/warp"
 )
 
@@ -290,34 +293,35 @@ func (u *UI) generate() {
 	fmt.Printf(i18n.T("gen_written")+"\n", path)
 }
 
-// exportZip writes one config per scanned Zero Trust endpoint into a ZIP so
-// the user can try each one on the target device and drop the dead ones.
+// exportZip writes one config per endpoint (WARP, Zero Trust) or per server
+// (Proton) into a ZIP so the user can try each one on the target device and
+// drop the dead ones.
 func (u *UI) exportZip() {
 	p := u.selectProfile()
-	if p == nil || p.Device == nil {
+	if p == nil {
 		return
 	}
-	if p.Kind() != profile.KindZT {
-		fmt.Println(i18n.T("zt_only"))
+	var es []export.Entry
+	var def string
+	var err error
+	switch p.Kind() {
+	case profile.KindZT:
+		es, def, err = u.exportZT(p)
+	case profile.KindWarp:
+		es, def, err = u.exportWarp(p)
+	case profile.KindProton:
+		es, def, err = u.exportProton(p)
+	default:
+		fmt.Println(i18n.T("export_masque"))
 		return
 	}
-	sets := [][]endpoints.Candidate{endpoints.ZTVerified(), endpoints.ZTCandidates(true), endpoints.ZTCandidates(false)}
-	fmt.Println("  " + fmt.Sprintf(i18n.T("export_set_list"), len(sets[0]), len(sets[1]), len(sets[2])))
-	s, ok := u.prompt("export_select_set")
-	if !ok {
+	if err != nil {
+		u.errf(err)
 		return
 	}
-	n, valid := readChoice(s, 1, len(sets))
-	if !valid {
-		fmt.Println(i18n.T("choose_invalid"))
-		return
+	if len(es) == 0 {
+		return // cancelled or already reported
 	}
-	set := sets[n-1]
-	opts, ok := u.askOptions()
-	if !ok {
-		return
-	}
-	def := strings.TrimSuffix(DefaultFileName(p.Name, opts.Format), ".conf") + "-endpoints.zip"
 	path, ok := u.askPath("export_output", def)
 	if !ok {
 		return
@@ -328,7 +332,7 @@ func (u *UI) exportZip() {
 		u.errf(err)
 		return
 	}
-	count, err := export.WriteZip(f, p.Device, opts, set, time.Now())
+	count, err := export.Write(f, es, time.Now())
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -338,6 +342,102 @@ func (u *UI) exportZip() {
 		return
 	}
 	fmt.Printf(i18n.T("export_written")+"\n", count, path)
+}
+
+// pickSet prints a numbered set list and reads the choice (Enter = 1).
+func (u *UI) pickSet(list string, n int) (int, bool) {
+	fmt.Println("  " + list)
+	s, ok := u.prompt("export_select_set")
+	if !ok {
+		return 0, false
+	}
+	c, valid := readChoice(s, 1, n)
+	if !valid {
+		fmt.Println(i18n.T("choose_invalid"))
+		return 0, false
+	}
+	return c, true
+}
+
+func zipName(name, format, suffix string) string {
+	return strings.TrimSuffix(DefaultFileName(name, format), ".conf") + suffix
+}
+
+func (u *UI) exportZT(p *profile.Profile) ([]export.Entry, string, error) {
+	sets := [][]endpoints.Candidate{endpoints.ZTVerified(), endpoints.ZTCandidates(true), endpoints.ZTCandidates(false)}
+	n, ok := u.pickSet(fmt.Sprintf(i18n.T("export_set_list"), len(sets[0]), len(sets[1]), len(sets[2])), len(sets))
+	if !ok {
+		return nil, "", nil
+	}
+	opts, ok := u.askOptions()
+	if !ok {
+		return nil, "", nil
+	}
+	es, err := export.ZTEntries(p.Device, opts, sets[n-1])
+	return es, zipName(p.Name, opts.Format, "-endpoints.zip"), err
+}
+
+func (u *UI) exportWarp(p *profile.Profile) ([]export.Entry, string, error) {
+	sets := []string{bulk.SetSample, bulk.SetAll}
+	ports := endpoints.OfficialPorts
+	list := fmt.Sprintf(i18n.T("export_warp_set_list"), 1+len(bulk.WarpHosts(sets[0]))*len(ports),
+		1+len(bulk.WarpHosts(sets[1]))*len(ports), joinInts(ports))
+	n, ok := u.pickSet(list, len(sets))
+	if !ok {
+		return nil, "", nil
+	}
+	opts, ok := u.askOptions()
+	if !ok {
+		return nil, "", nil
+	}
+	es, err := export.WarpEntries(p.Device, opts, bulk.WarpHosts(sets[n-1]), ports)
+	return es, zipName(p.Name, opts.Format, "-endpoints.zip"), err
+}
+
+func (u *UI) exportProton(p *profile.Profile) ([]export.Entry, string, error) {
+	servers := u.protonServers(p.Proton)
+	if len(servers) == 0 {
+		return nil, "", nil
+	}
+	c, ok := u.prompt("batch_proton_country")
+	if !ok {
+		return nil, "", nil
+	}
+	servers = filterCountries(servers, c)
+	if len(servers) == 0 {
+		fmt.Println(i18n.T("proton_no_servers"))
+		return nil, "", nil
+	}
+	o, ok := u.askProtonOptions()
+	if !ok {
+		return nil, "", nil
+	}
+	es, skipped, err := export.ProtonEntries(p.Proton, servers, o)
+	if skipped > 0 && err == nil {
+		fmt.Printf(i18n.T("export_proton_skipped")+"\n", skipped)
+	}
+	return es, zipName(p.Name, formatProton, "-servers.zip"), err
+}
+
+// filterCountries keeps the servers whose exit country is in the
+// comma-separated list of ISO codes; an empty list keeps all.
+func filterCountries(servers []proton.Server, list string) []proton.Server {
+	var want []string
+	for _, c := range strings.Split(list, ",") {
+		if c = strings.TrimSpace(c); c != "" {
+			want = append(want, strings.ToUpper(c))
+		}
+	}
+	if len(want) == 0 {
+		return servers
+	}
+	var out []proton.Server
+	for _, s := range servers {
+		if slices.Contains(want, strings.ToUpper(s.ExitCountry)) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // askOptions asks for the output format, masking variant and DNS servers.
