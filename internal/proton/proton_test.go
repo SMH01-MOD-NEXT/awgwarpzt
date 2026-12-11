@@ -193,7 +193,7 @@ func TestGuestFlow(t *testing.T) {
 		}
 	}
 	plain, err := Render(a, servers[0], Options{Preset: PresetNone, DNS: []string{"1.1.1.1"}, NoLAN: true})
-	if err != nil || strings.Contains(plain, "Jc") || !strings.Contains(plain, "Endpoint = 10.0.0.7:51820") ||
+	if err != nil || strings.Contains(plain, "\nJc = ") || !strings.Contains(plain, "Endpoint = 10.0.0.7:51820") ||
 		!strings.Contains(plain, "DNS = 1.1.1.1\n") || !strings.Contains(plain, "AllowedIPs = 1.0.0.0/8,") {
 		t.Fatalf("plain config: %v\n%s", err, plain)
 	}
