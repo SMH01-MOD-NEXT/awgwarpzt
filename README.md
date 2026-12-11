@@ -1,6 +1,6 @@
 # awgwarpzt
 
-AmneziaWG config generator for **Cloudflare WARP Zero Trust**, regular **Cloudflare WARP** (WireGuard / AWG and MASQUE) and **Proton VPN** free servers. A single, dependency-free CLI binary: log in to Cloudflare Zero Trust with email + one-time code (or paste a JWT), register a WARP device and generate AmneziaWG / WireSock / WireGuard configs.
+AmneziaWG config generator for **Cloudflare WARP Zero Trust**, regular **Cloudflare WARP** (WireGuard / AWG and MASQUE) and **Proton VPN** free servers. A single static CLI binary: log in to Cloudflare Zero Trust with email + one-time code (or paste a JWT), register a WARP device and generate AmneziaWG / WireSock / WireGuard configs.
 
 AWG obfuscation parameters and the QUIC Initial generator are ported from ProtonVPN-Next-WEB.
 
@@ -15,7 +15,8 @@ AWG obfuscation parameters and the QUIC Initial generator are ported from Proton
   3. bundled SIP INVITE preset (I1 + I2)
 - WireSock and plain WireGuard output.
 - Saved profiles, endpoint/port overrides, English and Russian UI.
-- Go stdlib only, static binaries from CI.
+- Config checker: handshake, ping, HTTP response, exit IP and Ookla speedtest through a userspace tunnel (`awgwarpzt check`, no root).
+- Pure Go, static binaries from CI.
 
 ## Build
 
@@ -126,6 +127,38 @@ get lost, which the retry pass fixes. Lower `-j` on slow or lossy links.
   All AWG presets use S1–S4 = 0, H1–H4 = 1–4 and one of five QUIC-like I1 signatures (random per config). WARP parameters do not work with Proton. Ports: 51820, 443, 88, 1194, 1224, 4500, 4569, 5060, 5995, 80. DNS defaults to Proton DNS (10.2.0.1).
 - The ZIP export and `awgwarpzt test` work with Zero Trust profiles only.
 
+## Config checker (`awgwarpzt check`)
+
+Brings a WireGuard / AmneziaWG config up in a userspace tunnel (amneziawg-go +
+gVisor netstack: no root, no TUN, nothing changes in the system routing) and
+measures, like the Throne "Test" menu:
+
+1. **Handshake**: time to a completed (Amnezia)WireGuard handshake. Without it the
+   check stops: wrong key, blocked endpoint or AWG parameters the server rejects.
+2. **Ping**: ICMP echo to `1.1.1.1` inside the tunnel, loss and min/avg/max.
+3. **Response**: HTTP GET to `https://www.gstatic.com/generate_204`; the first
+   request includes DNS + TCP + TLS, the repeated one is the pure round trip.
+4. **Exit IP**: country, Cloudflare colo and `warp=` from `cdn-cgi/trace`.
+5. **Speed**: Ookla speedtest (speedtest.net servers, HTTP mode) through the
+   tunnel: nearest server, latency/jitter, download and upload.
+
+```sh
+awgwarpzt check warp-awg.conf
+awgwarpzt check -no-speed -count 10 proton-nl.conf
+awgwarpzt check -server 71342 -duration 15s -no-upload zt.conf
+```
+
+Flags: `-count` (pings, default 5), `-target` (ping IP, default 1.1.1.1), `-url`,
+`-timeout` (per probe, 3s), `-handshake-timeout` (12s), `-no-speed`,
+`-no-upload`, `-server` (Ookla server id), `-duration` (per speed stage, 10s),
+`-lang`. Exit code 0 when everything passed, 1 on failures, 2 on usage errors.
+The TUI has the same check in its menu (it offers the last generated config).
+
+Works for Zero Trust, regular WARP and Proton configs. MASQUE YAML cannot be
+checked (needs a MASQUE client such as mihomo). The speed is measured through a
+userspace stack in a single process, so it can be lower than in the native
+client on fast links.
+
 ## Environment
 
 - `AWGWARPZT_LANG` — `en` / `ru`.
@@ -222,3 +255,36 @@ awgwarpzt test -file my-ips.txt -j 8 -count 5
 - **WARP MASQUE** (пункт 4, только обычный WARP): регистрация устройства и привязка ключа P-256, на выходе YAML для mihomo (Clash Meta) с сервером, портом и SNI. Нужна сборка mihomo с поддержкой MASQUE. Для Zero Trust остаются только WireGuard / AWG.
 - **Proton VPN** (пункт 5): гостевая сессия как в ProtonVPN-Next-WEB, сертификат ключа Ed25519, список серверов с нагрузкой. Выбор страны (Enter = самый быстрый), сервера и пресета обфускации (none / off / low по умолчанию / medium / high, см. таблицу выше). Параметры WARP с Proton не работают. DNS по умолчанию: DNS Proton (10.2.0.1).
 - Экспорт в ZIP и `awgwarpzt test` работают только с профилями Zero Trust.
+
+### Проверка конфига (`awgwarpzt check`)
+
+Поднимает конфиг WireGuard / AmneziaWG в пользовательском туннеле
+(amneziawg-go + netstack gVisor: без root и TUN, системная маршрутизация не
+меняется) и меряет, как меню «Тест» в Throne:
+
+1. **Хэндшейк**: время до завершённого рукопожатия. Без него проверка
+   останавливается: неверный ключ, заблокированный эндпоинт или параметры AWG,
+   которые сервер не принимает.
+2. **Пинг**: ICMP до `1.1.1.1` внутри туннеля, потери и мин/сред/макс.
+3. **Ответ**: HTTP GET на `https://www.gstatic.com/generate_204`; первый запрос
+   включает DNS + TCP + TLS, повторный показывает чистую задержку.
+4. **Выходной IP**: страна, точка Cloudflare и `warp=` из `cdn-cgi/trace`.
+5. **Скорость**: speedtest Ookla (серверы speedtest.net, HTTP-режим) через
+   туннель: ближайший сервер, задержка/джиттер, загрузка и отдача.
+
+```sh
+awgwarpzt check warp-awg.conf
+awgwarpzt check -no-speed -count 10 proton-nl.conf
+awgwarpzt check -server 71342 -duration 15s -no-upload zt.conf
+```
+
+Флаги: `-count` (пингов, 5), `-target` (IP для пинга, 1.1.1.1), `-url`,
+`-timeout` (на пробу, 3s), `-handshake-timeout` (12s), `-no-speed`,
+`-no-upload`, `-server` (id сервера Ookla), `-duration` (на этап скорости, 10s),
+`-lang`. Код выхода 0, если всё прошло, 1 при сбоях, 2 при ошибке аргументов.
+В TUI та же проверка есть в меню (подставляется последний созданный конфиг).
+
+Работает для Zero Trust, обычного WARP и Proton. YAML MASQUE проверить нельзя
+(нужен клиент с MASQUE, например mihomo). Скорость меряется через
+пользовательский стек в одном процессе, на быстрых каналах она может быть ниже,
+чем в нативном клиенте.

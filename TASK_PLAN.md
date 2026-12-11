@@ -29,3 +29,14 @@
 - [x] TUI menu entries + en/ru strings
 - [x] Tests, go vet, go build, commits
 - [ ] Live check of the new generators on the user's devices
+
+## Config checker
+
+- [x] internal/check: conf parser -> UAPI, userspace AWG tunnel (amneziawg-go + gVisor netstack)
+- [x] Handshake, in-tunnel ICMP ping, HTTP response (first / repeated), exit IP via cdn-cgi/trace
+- [x] Ookla speedtest through the tunnel (speedtest-go, HTTP mode, live progress on TTY only)
+- [x] `awgwarpzt check` subcommand + TUI menu entry + en/ru strings
+- [x] gVisor pin: amneziawg-go v1.0.4 tun/netstack does not build against its declared gVisor; vendored as internal/netstack, gVisor go-branch 2026-09-14 (builds with Go 1.26 and 1.27)
+- [x] Tests: parser/UAPI, error cases, loopback AWG server (handshake, ping, HTTP, AWG mismatch)
+- [x] Live check: warp-free-awg.conf (handshake 251 ms, ping 158 ms, 69/30 Mbit/s)
+- [ ] Check on Android/Termux build
