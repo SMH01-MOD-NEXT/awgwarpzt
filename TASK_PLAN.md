@@ -40,3 +40,13 @@
 - [x] Tests: parser/UAPI, error cases, loopback AWG server (handshake, ping, HTTP, AWG mismatch)
 - [x] Live check: warp-free-awg.conf (handshake 251 ms, ping 158 ms, 69/30 Mbit/s)
 - [ ] Check on Android/Termux build
+
+## Bulk check
+
+- [x] check.RunBatch: parallel tunnels (-j), status ordering, sequential retry pass for same-key collisions
+- [x] Speed only for the top N, sequentially; table + CSV export
+- [x] internal/bulk: items from profiles (WARP hosts x ports, ZT candidates, Proton servers with cert renewal) and from files/folders
+- [x] `awgwarpzt check -all / -kind / dir` + TUI "Mass check" + en/ru strings
+- [x] Tests: batch over loopback server (OK, AWG mismatch, broken item, same-key pair), bulk item builders
+- [x] Live check: 180 configs (57 WARP + 123 Proton), 16 tunnels, 5m24s
+- [ ] Zero Trust profile live mass check

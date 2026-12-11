@@ -159,6 +159,42 @@ checked (needs a MASQUE client such as mihomo). The speed is measured through a
 userspace stack in a single process, so it can be lower than in the native
 client on fast links.
 
+### Mass check
+
+`check` also checks many configs in one run: every endpoint of the saved WARP
+and Zero Trust profiles and every Proton server, or all `.conf` files in a
+folder. Each config gets its own userspace tunnel (own netstack and UDP socket),
+so the tunnels run in parallel (`-j`, default 8) without touching the system.
+
+```sh
+awgwarpzt check -all                          # WARP + Zero Trust + Proton
+awgwarpzt check -kind warp -warp-set all      # all WARP hosts x ports
+awgwarpzt check -kind zt -zt-set passed
+awgwarpzt check -kind proton -proton-country NL,DE
+awgwarpzt check ~/configs/                    # every .conf in the folder
+awgwarpzt check -all -quick -j 16             # handshake + ping only
+awgwarpzt check -all -speed-top 3 -csv out.csv
+```
+
+- Handshake, ping, HTTP response and exit IP run in parallel. Speed runs only
+  for the best `-speed-top N` results and one at a time: parallel speed tests
+  would share the same uplink and give meaningless numbers.
+- All endpoints of a WARP / Zero Trust profile use one key, and the server keeps
+  only the newest session per key, so parallel tunnels can lose each other's
+  replies. Items without a handshake or ping get a sequential retry pass
+  (`-retry`, default 1). Proton servers have separate keys.
+- In a mass check the handshake timeout is 6s (`-handshake-timeout` overrides it),
+  HTTP checks get one extra attempt.
+- Results are sorted (working first, then loss, ping, handshake). The table shows
+  the top `-top` rows (30, `0` = all); `*` marks partial results (ping works,
+  HTTP or exit IP failed). `-csv` writes every row with the error text.
+- Sets: `-warp-set sample|all` (sample = `.1` hosts), `-zt-set verified|passed|all`.
+  `-profile` limits the check to one profile, `-format amneziawg|wireguard` and
+  `-variant` choose the config flavour. MASQUE profiles are skipped.
+- Exit code 0 when at least one config works.
+
+The TUI menu has a "Mass check" entry with the same choices.
+
 ## Environment
 
 - `AWGWARPZT_LANG` — `en` / `ru`.
@@ -288,3 +324,40 @@ awgwarpzt check -server 71342 -duration 15s -no-upload zt.conf
 (нужен клиент с MASQUE, например mihomo). Скорость меряется через
 пользовательский стек в одном процессе, на быстрых каналах она может быть ниже,
 чем в нативном клиенте.
+
+#### Массовая проверка
+
+`check` проверяет и много конфигов за раз: все эндпоинты сохранённых профилей
+WARP и Zero Trust, все серверы Proton или все `.conf` в папке. У каждого
+конфига свой пользовательский туннель (свой netstack и UDP-сокет), поэтому
+туннели идут параллельно (`-j`, по умолчанию 8) и систему не трогают.
+
+```sh
+awgwarpzt check -all                          # WARP + Zero Trust + Proton
+awgwarpzt check -kind warp -warp-set all      # все хосты WARP x порты
+awgwarpzt check -kind zt -zt-set passed
+awgwarpzt check -kind proton -proton-country NL,DE
+awgwarpzt check ~/configs/                    # все .conf в папке
+awgwarpzt check -all -quick -j 16             # только хэндшейк + пинг
+awgwarpzt check -all -speed-top 3 -csv out.csv
+```
+
+- Хэндшейк, пинг, HTTP-ответ и выходной IP идут параллельно. Скорость меряется
+  только для лучших `-speed-top N` и по очереди: параллельные speedtest делят
+  один канал и дают бессмысленные цифры.
+- У всех эндпоинтов профиля WARP / Zero Trust один ключ, а сервер держит только
+  последнюю сессию на ключ, поэтому параллельные туннели могут терять ответы друг
+  друга. Конфиги без хэндшейка или пинга перепроверяются по одному (`-retry`,
+  по умолчанию 1). У серверов Proton ключи разные.
+- В массовой проверке таймаут хэндшейка 6s (меняется `-handshake-timeout`),
+  HTTP-проверки получают ещё одну попытку.
+- Результаты отсортированы (рабочие, затем потери, пинг, хэндшейк). Таблица
+  показывает первые `-top` строк (30, `0` = все); `*` — частичный результат
+  (пинг есть, HTTP или выходной IP не прошли). `-csv` пишет все строки с текстом
+  ошибки.
+- Наборы: `-warp-set sample|all` (sample = хосты `.1`), `-zt-set verified|passed|all`.
+  `-profile` ограничивает одним профилем, `-format amneziawg|wireguard` и
+  `-variant` выбирают вид конфига. Профили MASQUE пропускаются.
+- Код выхода 0, если работает хотя бы один конфиг.
+
+В меню TUI есть пункт «Массовая проверка» с теми же вариантами.
