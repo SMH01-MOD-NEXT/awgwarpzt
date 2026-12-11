@@ -81,6 +81,27 @@ func (u *UI) checkBatch() {
 			ro.SpeedTop = n
 		}
 	}
+	// Several tunnels at once speed the check up a lot; Proton tends to drop
+	// parallel handshakes from one address, hence the hint in the prompt.
+	ans, ok := u.prompt("batch_ask_parallel")
+	if !ok {
+		return
+	}
+	parallel := !isNo(ans)
+	if !parallel {
+		ro.Jobs = 1
+	}
+	ans, ok = u.prompt("batch_ask_save_top")
+	if !ok {
+		return
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(ans)); err == nil && n > 0 {
+		dir, ok := u.askPath("batch_save_dir", bulk.DefaultSaveDir(time.Now()))
+		if !ok {
+			return
+		}
+		ro.Save, ro.SaveDir = n, dir
+	}
 	if check.IsTerminal(os.Stderr) {
 		ro.Status = os.Stderr
 	}
@@ -113,7 +134,11 @@ func (u *UI) checkBatch() {
 		return
 	}
 	if tcp {
-		bulk.RunTCP(ctx, items, bulk.TCPRunOptions{TCPOptions: check.DefaultTCPOptions(), Top: 30, Out: os.Stdout, Status: ro.Status})
+		to := check.DefaultTCPOptions()
+		if !parallel {
+			to.Jobs = 1
+		}
+		bulk.RunTCP(ctx, items, bulk.TCPRunOptions{TCPOptions: to, Top: 30, Out: os.Stdout, Status: ro.Status, Save: ro.Save, SaveDir: ro.SaveDir})
 		return
 	}
 	bulk.Run(ctx, items, ro)

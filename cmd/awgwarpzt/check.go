@@ -62,6 +62,8 @@ func runCheck(args []string) int {
 	speedTop := fs.Int("speed-top", 0, i18n.T("batch_flag_speed_top"))
 	top := fs.Int("top", 30, i18n.T("batch_flag_top"))
 	csvPath := fs.String("csv", "", i18n.T("batch_flag_csv"))
+	save := fs.Int("save", 0, i18n.T("batch_flag_save"))
+	saveDir := fs.String("save-dir", "", i18n.T("batch_flag_save_dir"))
 	tcping := fs.Bool("tcping", false, i18n.T("batch_flag_tcping"))
 	tcpPort := fs.Int("tcp-port", check.DefaultTCPPort, i18n.T("batch_flag_tcp_port"))
 	tcpCount := fs.Int("tcp-count", check.DefaultTCPOptions().Count, i18n.T("batch_flag_tcp_count"))
@@ -130,7 +132,7 @@ func runCheck(args []string) int {
 		if timeoutSet {
 			to.Timeout = *timeout
 		}
-		tro := bulk.TCPRunOptions{TCPOptions: to, Top: *top, CSV: *csvPath, Out: os.Stdout}
+		tro := bulk.TCPRunOptions{TCPOptions: to, Top: *top, CSV: *csvPath, Out: os.Stdout, Save: *save, SaveDir: *saveDir}
 		if check.IsTerminal(os.Stderr) {
 			tro.Status = os.Stderr
 		}
@@ -142,6 +144,7 @@ func runCheck(args []string) int {
 	ro := bulk.RunOptions{
 		BatchOptions: check.BatchOptions{Check: o, Jobs: *jobs, Retry: *retry, HTTP: !*quick},
 		SpeedTop:     *speedTop, Top: *top, CSV: *csvPath, Out: os.Stdout,
+		Save: *save, SaveDir: *saveDir,
 	}
 	if check.IsTerminal(os.Stderr) {
 		ro.Status = os.Stderr

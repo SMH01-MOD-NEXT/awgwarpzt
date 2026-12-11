@@ -18,6 +18,7 @@ import (
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/check"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/config"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/endpoints"
+	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/export"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/profile"
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/proton"
 )
@@ -135,8 +136,13 @@ func ZTEndpoints(set string) []endpoints.Candidate {
 	}
 }
 
-func item(group, name, conf string, err error) check.Item {
-	it := check.Item{Group: group, Name: name, Err: err}
+// item parses a rendered config; file is the short tunnel name used when
+// the item is saved among the best ones.
+func item(group, name, file, conf string, err error) check.Item {
+	it := check.Item{Group: group, Name: name, Err: err, File: file}
+	if err == nil {
+		it.Text = conf
+	}
 	if err == nil {
 		it.Conf, it.Err = check.ParseConf(strings.NewReader(conf))
 	}
@@ -171,13 +177,13 @@ func FromProfiles(ps []*profile.Profile, o Options, now time.Time) (Result, erro
 		case profile.KindWarp:
 			// The registered endpoint first, then the catalogue.
 			c, err := config.Render(p.Device, copts)
-			res.Items = append(res.Items, item(GroupWarp, p.Name+" "+p.Device.Endpoint, c, err))
+			res.Items = append(res.Items, item(GroupWarp, p.Name+" "+p.Device.Endpoint, export.RegisteredTun, c, err))
 			for _, h := range WarpHosts(o.WarpSet) {
 				for _, port := range endpoints.OfficialPorts {
 					oo := copts
 					oo.Endpoint, oo.Port = h, port
 					c, err := config.Render(p.Device, oo)
-					res.Items = append(res.Items, item(GroupWarp, endpointName(p.Name, h, port), c, err))
+					res.Items = append(res.Items, item(GroupWarp, endpointName(p.Name, h, port), export.TunnelName(h, port), c, err))
 				}
 			}
 		case profile.KindZT:
@@ -185,7 +191,7 @@ func FromProfiles(ps []*profile.Profile, o Options, now time.Time) (Result, erro
 				oo := copts
 				oo.Endpoint, oo.Port = cand.Host, cand.Port
 				c, err := config.Render(p.Device, oo)
-				res.Items = append(res.Items, item(GroupZT, endpointName(p.Name, cand.Host, cand.Port), c, err))
+				res.Items = append(res.Items, item(GroupZT, endpointName(p.Name, cand.Host, cand.Port), export.TunnelName(cand.Host, cand.Port), c, err))
 			}
 		case profile.KindProton:
 			a := p.Proton
@@ -200,7 +206,7 @@ func FromProfiles(ps []*profile.Profile, o Options, now time.Time) (Result, erro
 				if srv.City != "" {
 					name += " (" + srv.City + ")"
 				}
-				res.Items = append(res.Items, item(GroupProton, name, c, err))
+				res.Items = append(res.Items, item(GroupProton, name, export.SafeName(srv.Name), c, err))
 				pc.Servers++
 			}
 			res.Proton = append(res.Proton, pc)
@@ -255,7 +261,7 @@ func FromPaths(paths []string) (items []check.Item, skipped []string, err error)
 			skipped = append(skipped, f)
 			continue
 		}
-		items = append(items, item(GroupFile, filepath.Base(f), string(data), nil))
+		items = append(items, item(GroupFile, filepath.Base(f), export.SafeName(strings.TrimSuffix(filepath.Base(f), ".conf")), string(data), nil))
 	}
 	return items, skipped, nil
 }

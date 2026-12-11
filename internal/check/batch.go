@@ -14,7 +14,9 @@ type Item struct {
 	Group string // service or source: warp, zt, proton, file
 	Name  string // profile + endpoint, Proton server or file name
 	Conf  *Conf
-	Err   error // the config could not be built; reported as StatusError
+	Err   error  // the config could not be built; reported as StatusError
+	Text  string // the config file contents, for saving the best items
+	File  string // short tunnel name for the saved file (export.SafeName)
 }
 
 // Status is the outcome of a mass check item, ordered from worst to best.
