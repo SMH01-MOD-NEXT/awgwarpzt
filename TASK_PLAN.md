@@ -58,4 +58,12 @@
 - [x] Mass check uses only the cache (no API calls, no certificate renewal), reports cache age, missing cache and expired certificate
 - [x] -proton-country accepts a comma-separated list
 - [x] Tests: cache filter + JSON round trip + expiry, offline FromProfiles with country filter
+- [x] Proton cache filled by generation; offline mass check (TCPing and tunnels) uses it
 - [ ] Live: create a Proton profile with Proton blocked afterwards, mass check offline
+
+## TCPing
+
+- [x] check.TCPing / RunTCPing: plain TCP connect (open and RST = reachable), unique addresses probed once, 64 in parallel
+- [x] `check -tcping` (-tcp-port, default 443, 0 = endpoint port; -tcp-count), TUI mass check mode 2, table + CSV, en/ru strings
+- [x] Tests: open / RST / canceled, dedup, fixed port, table and CSV
+- [x] Live: 174 configs (57 WARP + 117 Proton from cache), 132 addresses, 1.3s, all open

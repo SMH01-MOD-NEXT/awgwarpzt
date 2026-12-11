@@ -201,6 +201,30 @@ awgwarpzt check -all -speed-top 3 -csv out.csv
 
 The TUI menu has a "Mass check" entry with the same choices.
 
+#### TCPing
+
+`-tcping` skips the tunnel entirely: it opens plain TCP connections to the
+endpoint addresses, so hundreds of addresses take about a second and no AWG
+is started. It answers "does traffic to this IP get through at all" (IP or
+routing blocks), not "does WireGuard / AmneziaWG work" (UDP protocol blocking is
+visible only in the full check).
+
+```sh
+awgwarpzt check -all -tcping                  # every WARP / ZT / Proton address, TCP 443
+awgwarpzt check -kind proton -tcping -csv tcp.csv
+awgwarpzt check -kind warp -tcping -tcp-port 0  # TCP on the endpoint port number
+awgwarpzt check -tcping ~/configs/
+```
+
+- Port: `-tcp-port` (default 443, which Cloudflare and Proton servers accept;
+  `0` = the number of the UDP endpoint port). `-tcp-count` attempts per address
+  (3), `-timeout` per attempt (2s in this mode), `-j` addresses in parallel (64).
+- A completed connection (open) and a reset (RST, port closed) both count as
+  reachable; only timeouts and ICMP errors are losses. Addresses shared by
+  several items (WARP host with several ports) are probed once.
+- Proton uses the cached server list, so it also works where the API is blocked.
+- In the TUI mass check choose mode 2.
+
 ## Environment
 
 - `AWGWARPZT_LANG` — `en` / `ru`.
@@ -373,3 +397,28 @@ awgwarpzt check -all -speed-top 3 -csv out.csv
 - Код выхода 0, если работает хотя бы один конфиг.
 
 В меню TUI есть пункт «Массовая проверка» с теми же вариантами.
+
+#### TCPing
+
+`-tcping` вообще не поднимает туннель: открывает обычные TCP-соединения к адресам
+эндпоинтов, поэтому сотни адресов проверяются примерно за секунду и без AWG. Это
+ответ на вопрос «проходит ли трафик до этого IP вообще» (блокировка по IP или
+маршрутизации), а не «работает ли WireGuard / AmneziaWG» (блокировку протокола по
+UDP видно только в полной проверке).
+
+```sh
+awgwarpzt check -all -tcping                  # все адреса WARP / ZT / Proton, TCP 443
+awgwarpzt check -kind proton -tcping -csv tcp.csv
+awgwarpzt check -kind warp -tcping -tcp-port 0  # TCP на номер порта эндпоинта
+awgwarpzt check -tcping ~/configs/
+```
+
+- Порт: `-tcp-port` (по умолчанию 443, его принимают серверы Cloudflare и Proton;
+  `0` — номер UDP-порта эндпоинта). `-tcp-count` попыток на адрес (3),
+  `-timeout` на попытку (в этом режиме 2s), `-j` адресов параллельно (64).
+- Установленное соединение (открыт) и сброс (RST, порт закрыт) оба считаются
+  доступностью; потерями считаются только таймауты и ICMP-ошибки. Адрес, общий для
+  нескольких конфигов (хост WARP с разными портами), проверяется один раз.
+- Proton берётся из сохранённого списка серверов, поэтому работает и при
+  заблокированном API.
+- В массовой проверке TUI — режим 2.
