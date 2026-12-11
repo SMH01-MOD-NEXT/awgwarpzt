@@ -22,9 +22,10 @@
 
 - [x] Compare AWG params with warp-generation-config (2026-12-10): Jc 4/40/70 -> 6/10/50, new QUIC preset I1, SIP unchanged
 - [x] Update WarpAWG2 + QUIC preset (applies to WARP and Zero Trust)
-- [ ] Consumer WARP registration (no JWT) + WireGuard/AWG/WireSock rendering
-- [ ] WARP MASQUE (consumer only): P-256 enrolment + mihomo YAML
-- [ ] Proton VPN: guest session, Ed25519 cert, server list, Proton-specific AWG presets
-- [ ] Profile kinds (zt, warp, masque, proton) with backwards-compatible storage
-- [ ] TUI menu entries + en/ru strings
-- [ ] Tests, go vet, go build, commits
+- [x] Consumer WARP registration (no JWT) + WireGuard/AWG/WireSock rendering
+- [x] WARP MASQUE (consumer only): P-256 enrolment + mihomo YAML
+- [x] Proton VPN: guest session, Ed25519 cert, server list, Proton-specific AWG presets
+- [x] Profile kinds (zt, warp, masque, proton) with backwards-compatible storage
+- [x] TUI menu entries + en/ru strings
+- [x] Tests, go vet, go build, commits
+- [ ] Live check of the new generators on the user's devices

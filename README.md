@@ -1,6 +1,6 @@
 # awgwarpzt
 
-AmneziaWG config generator for **Cloudflare WARP Zero Trust**. A single, dependency-free CLI binary: log in to Cloudflare Zero Trust with email + one-time code (or paste a JWT), register a WARP device and generate AmneziaWG / WireSock / WireGuard configs.
+AmneziaWG config generator for **Cloudflare WARP Zero Trust**, regular **Cloudflare WARP** (WireGuard / AWG and MASQUE) and **Proton VPN** free servers. A single, dependency-free CLI binary: log in to Cloudflare Zero Trust with email + one-time code (or paste a JWT), register a WARP device and generate AmneziaWG / WireSock / WireGuard configs.
 
 AWG obfuscation parameters and the QUIC Initial generator are ported from ProtonVPN-Next-WEB.
 
@@ -109,15 +109,34 @@ what was measured so far.
 All sessions use the same device key; with many parallel sessions some replies
 get lost, which the retry pass fixes. Lower `-j` on slow or lossy links.
 
+## Regular WARP, MASQUE and Proton VPN
+
+- **Regular WARP** (menu 3): anonymous consumer registration, no account needed. Same formats and AWG masking variants as Zero Trust; Enter keeps the endpoint returned at registration, `l` shows sample addresses of the consumer ranges.
+- **WARP MASQUE** (menu 4, consumer WARP only): registers a device and enrolls a P-256 key for MASQUE, then writes a mihomo (Clash Meta) YAML (`*-msq.yaml`) with server, port (443, 500, 1701, 4500, 4443, 8443, 8095) and SNI. Requires a mihomo build with MASQUE support. Zero Trust stays WireGuard / AWG.
+- **Proton VPN** (menu 5): guest session as in ProtonVPN-Next-WEB (Android device profiles, rotated on captchas), Ed25519 key certificate in persistent mode, live server list with load and score. Pick a country (Enter = fastest) and a server, then the obfuscation preset:
+
+  | Preset | Jc / Jmin / Jmax | Notes |
+  |---|---|---|
+  | none | – | plain WireGuard |
+  | off | 0 / 0 / 0 | AWG keys present, no junk |
+  | low (default) | 3 / 1 / 3 | |
+  | medium | 10 / 50 / 100 | |
+  | high | 20 / 400 / 800 | |
+
+  All AWG presets use S1–S4 = 0, H1–H4 = 1–4 and one of five QUIC-like I1 signatures (random per config). WARP parameters do not work with Proton. Ports: 51820, 443, 88, 1194, 1224, 4500, 4569, 5060, 5995, 80. DNS defaults to Proton DNS (10.2.0.1).
+- The ZIP export and `awgwarpzt test` work with Zero Trust profiles only.
+
 ## Environment
 
 - `AWGWARPZT_LANG` — `en` / `ru`.
 - `AWGWARPZT_REG_URL` — override the WARP registration URL.
+- `AWGWARPZT_CONSUMER_REG_URL`, `AWGWARPZT_MASQUE_REG_URL` — override the regular WARP / MASQUE registration URLs.
+- `AWGWARPZT_PROTON_API` — override the Proton API base (HTTPS only).
 - `AWGWARPZT_HOME` — override the profile directory.
 
 ## Security
 
-- Profiles (private key, device token) are stored with `0600` permissions; generated configs too.
+- Profiles (private keys, device tokens, Proton session tokens) are stored with `0600` permissions; generated configs too.
 - HTTPS only; Access cookies stay on the team host; the Zero Trust token is never printed.
 
 ---
@@ -196,3 +215,10 @@ awgwarpzt test -file my-ips.txt -j 8 -count 5
 
 Все сессии идут с одним ключом устройства; при большом параллелизме часть
 ответов теряется, это исправляет повторный проход. На медленной сети уменьшите `-j`.
+
+### Обычный WARP, MASQUE и Proton VPN
+
+- **Обычный WARP** (пункт 3): анонимная регистрация без аккаунта, те же форматы и варианты маскировки AWG, что и для Zero Trust.
+- **WARP MASQUE** (пункт 4, только обычный WARP): регистрация устройства и привязка ключа P-256, на выходе YAML для mihomo (Clash Meta) с сервером, портом и SNI. Нужна сборка mihomo с поддержкой MASQUE. Для Zero Trust остаются только WireGuard / AWG.
+- **Proton VPN** (пункт 5): гостевая сессия как в ProtonVPN-Next-WEB, сертификат ключа Ed25519, список серверов с нагрузкой. Выбор страны (Enter = самый быстрый), сервера и пресета обфускации (none / off / low по умолчанию / medium / high, см. таблицу выше). Параметры WARP с Proton не работают. DNS по умолчанию: DNS Proton (10.2.0.1).
+- Экспорт в ZIP и `awgwarpzt test` работают только с профилями Zero Trust.
