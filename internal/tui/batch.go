@@ -59,20 +59,27 @@ func (u *UI) checkBatch() {
 		}
 		bo.ProtonCountry = strings.ToUpper(strings.TrimSpace(c))
 	}
+	mode, ok := u.prompt("batch_ask_mode")
+	if !ok {
+		return
+	}
+	tcp := strings.TrimSpace(mode) == "2"
 	o := check.DefaultOptions()
 	o.HandshakeTimeout = 6 * o.HandshakeTimeout / 12
 	ro := bulk.RunOptions{BatchOptions: check.BatchOptions{Check: o, Jobs: 8, Retry: 1, HTTP: true}, Top: 30, Out: os.Stdout}
-	ans, ok := u.prompt("batch_ask_http")
-	if !ok {
-		return
-	}
-	ro.HTTP = !isNo(ans)
-	ans, ok = u.prompt("batch_ask_speed_top")
-	if !ok {
-		return
-	}
-	if n, err := strconv.Atoi(strings.TrimSpace(ans)); err == nil && n > 0 {
-		ro.SpeedTop = n
+	if !tcp {
+		ans, ok := u.prompt("batch_ask_http")
+		if !ok {
+			return
+		}
+		ro.HTTP = !isNo(ans)
+		ans, ok = u.prompt("batch_ask_speed_top")
+		if !ok {
+			return
+		}
+		if n, err := strconv.Atoi(strings.TrimSpace(ans)); err == nil && n > 0 {
+			ro.SpeedTop = n
+		}
 	}
 	if check.IsTerminal(os.Stderr) {
 		ro.Status = os.Stderr
@@ -103,6 +110,10 @@ func (u *UI) checkBatch() {
 	}
 	if len(items) == 0 {
 		fmt.Println(i18n.T("batch_no_items"))
+		return
+	}
+	if tcp {
+		bulk.RunTCP(ctx, items, bulk.TCPRunOptions{TCPOptions: check.DefaultTCPOptions(), Top: 30, Out: os.Stdout, Status: ro.Status})
 		return
 	}
 	bulk.Run(ctx, items, ro)

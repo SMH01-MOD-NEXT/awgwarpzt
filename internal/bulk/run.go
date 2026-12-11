@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/SMH01-MOD-NEXT/awgwarpzt/internal/check"
@@ -70,7 +71,7 @@ func Run(ctx context.Context, items []check.Item, o RunOptions) []check.BatchRes
 	fmt.Fprintln(o.Out)
 	check.PrintBatch(o.Out, rs, o.Top, time.Since(start))
 	if o.CSV != "" {
-		if err := writeCSV(o.CSV, rs); err != nil {
+		if err := writeCSV(o.CSV, func(w io.Writer) error { return check.WriteBatchCSV(w, rs) }); err != nil {
 			fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), err)
 		} else {
 			fmt.Fprintf(o.Out, i18n.T("test_csv_written")+"\n", o.CSV)
@@ -79,12 +80,56 @@ func Run(ctx context.Context, items []check.Item, o RunOptions) []check.BatchRes
 	return rs
 }
 
-func writeCSV(path string, rs []check.BatchResult) error {
+// TCPRunOptions controls RunTCP.
+type TCPRunOptions struct {
+	check.TCPOptions
+	Top    int       // table rows, 0 = all
+	CSV    string    // optional CSV path with every result
+	Out    io.Writer // table and summary
+	Status io.Writer // live progress line (a terminal), nil = none
+}
+
+// RunTCP probes the endpoint addresses of the items with TCPing (no tunnel,
+// no AWG) and prints the table, best first. Ctrl+C (ctx) stops the probes
+// and still prints what was measured.
+func RunTCP(ctx context.Context, items []check.Item, o TCPRunOptions) []check.TCPResult {
+	start := time.Now()
+	port := i18n.T("tcp_port_endpoint")
+	if o.Port > 0 {
+		port = strconv.Itoa(o.Port)
+	}
+	fmt.Fprintf(o.Out, i18n.T("tcp_start")+"\n", len(items), port, max(1, o.Jobs))
+	started := false
+	o.Progress = func(done, total, reachable int) {
+		started = true
+		if o.Status != nil {
+			fmt.Fprintf(o.Status, "\r"+i18n.T("tcp_progress"), done, total, reachable)
+		}
+	}
+	rs := check.RunTCPing(ctx, items, o.TCPOptions)
+	if o.Status != nil && started {
+		fmt.Fprintln(o.Status)
+	}
+	check.SortTCPResults(rs)
+	fmt.Fprintln(o.Out)
+	check.PrintTCPing(o.Out, rs, o.Top, time.Since(start))
+	fmt.Fprintln(o.Out, i18n.T("tcp_note"))
+	if o.CSV != "" {
+		if err := writeCSV(o.CSV, func(w io.Writer) error { return check.WriteTCPCSV(w, rs) }); err != nil {
+			fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), err)
+		} else {
+			fmt.Fprintf(o.Out, i18n.T("test_csv_written")+"\n", o.CSV)
+		}
+	}
+	return rs
+}
+
+func writeCSV(path string, write func(io.Writer) error) error {
 	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	if err := check.WriteBatchCSV(f, rs); err != nil {
+	if err := write(f); err != nil {
 		f.Close()
 		return err
 	}

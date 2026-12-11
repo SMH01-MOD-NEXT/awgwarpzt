@@ -62,6 +62,9 @@ func runCheck(args []string) int {
 	speedTop := fs.Int("speed-top", 0, i18n.T("batch_flag_speed_top"))
 	top := fs.Int("top", 30, i18n.T("batch_flag_top"))
 	csvPath := fs.String("csv", "", i18n.T("batch_flag_csv"))
+	tcping := fs.Bool("tcping", false, i18n.T("batch_flag_tcping"))
+	tcpPort := fs.Int("tcp-port", check.DefaultTCPPort, i18n.T("batch_flag_tcp_port"))
+	tcpCount := fs.Int("tcp-count", check.DefaultTCPOptions().Count, i18n.T("batch_flag_tcp_count"))
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), i18n.T("check_usage"))
 		fs.PrintDefaults()
@@ -69,7 +72,7 @@ func runCheck(args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	batch := *all || *kind != "" || fs.NArg() > 1
+	batch := *all || *kind != "" || fs.NArg() > 1 || *tcping
 	if fs.NArg() == 1 {
 		if st, err := os.Stat(fs.Arg(0)); err == nil && st.IsDir() {
 			batch = true
@@ -81,7 +84,7 @@ func runCheck(args []string) int {
 	}
 	tgt, err := netip.ParseAddr(*target)
 	if err != nil || *count < 0 || *timeout <= 0 || *hsTimeout <= 0 || *duration <= 0 ||
-		*jobs < 1 || *retry < 0 || *speedTop < 0 || *top < 0 {
+		*jobs < 1 || *retry < 0 || *speedTop < 0 || *top < 0 || *tcpPort < 0 || *tcpPort > 65535 || *tcpCount < 1 {
 		fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), i18n.T("check_err_flags"))
 		return 2
 	}
@@ -95,8 +98,17 @@ func runCheck(args []string) int {
 		}
 		return checkFile(fs.Arg(0), o)
 	}
-	hsSet := false
-	fs.Visit(func(f *flag.Flag) { hsSet = hsSet || f.Name == "handshake-timeout" })
+	hsSet, jSet, timeoutSet := false, false, false
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "handshake-timeout":
+			hsSet = true
+		case "j":
+			jSet = true
+		case "timeout":
+			timeoutSet = true
+		}
+	})
 	if !hsSet {
 		o.HandshakeTimeout = batchHandshakeTimeout
 	}
@@ -109,6 +121,24 @@ func runCheck(args []string) int {
 			}
 		}
 	}
+	if *tcping {
+		to := check.DefaultTCPOptions()
+		to.Port, to.Count = *tcpPort, *tcpCount
+		if jSet {
+			to.Jobs = *jobs
+		}
+		if timeoutSet {
+			to.Timeout = *timeout
+		}
+		tro := bulk.TCPRunOptions{TCPOptions: to, Top: *top, CSV: *csvPath, Out: os.Stdout}
+		if check.IsTerminal(os.Stderr) {
+			tro.Status = os.Stderr
+		}
+		return checkBatch(fs.Args(), *all || *kind != "", bo, func(ctx context.Context, items []check.Item) bool {
+			n := check.TCPCounts(bulk.RunTCP(ctx, items, tro))
+			return n[check.TCPOpen]+n[check.TCPRefused] > 0
+		})
+	}
 	ro := bulk.RunOptions{
 		BatchOptions: check.BatchOptions{Check: o, Jobs: *jobs, Retry: *retry, HTTP: !*quick},
 		SpeedTop:     *speedTop, Top: *top, CSV: *csvPath, Out: os.Stdout,
@@ -116,10 +146,15 @@ func runCheck(args []string) int {
 	if check.IsTerminal(os.Stderr) {
 		ro.Status = os.Stderr
 	}
-	return checkBatch(fs.Args(), *all || *kind != "", bo, ro)
+	return checkBatch(fs.Args(), *all || *kind != "", bo, func(ctx context.Context, items []check.Item) bool {
+		n := check.BatchCounts(bulk.Run(ctx, items, ro))
+		return n[check.StatusOK]+n[check.StatusPartial] > 0
+	})
 }
 
-func checkBatch(paths []string, useProfiles bool, bo bulk.Options, ro bulk.RunOptions) int {
+// checkBatch collects the items from files and profiles and hands them to
+// run (the full tunnel check or TCPing); run reports whether anything works.
+func checkBatch(paths []string, useProfiles bool, bo bulk.Options, run func(context.Context, []check.Item) bool) int {
 	if err := bo.Validate(); err != nil {
 		fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), err)
 		return 2
@@ -161,8 +196,7 @@ func checkBatch(paths []string, useProfiles bool, bo bulk.Options, ro bulk.RunOp
 		fmt.Fprintln(os.Stderr, i18n.T("error_prefix"), i18n.T("batch_no_items"))
 		return 1
 	}
-	rs := bulk.Run(ctx, items, ro)
-	if n := check.BatchCounts(rs); n[check.StatusOK]+n[check.StatusPartial] > 0 {
+	if run(ctx, items) {
 		return 0
 	}
 	return 1
