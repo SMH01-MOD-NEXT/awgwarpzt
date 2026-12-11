@@ -71,6 +71,12 @@ The binary ships the results of a Zero Trust handshake scan (2026-12-01):
   `passed/` (answered the scan), `not-passed/` (checked, no answer from the
   scan host) and `endpoints.csv`. File names are at most 15 characters
   (`193.4-2408.conf`), so AmneziaWG/WireGuard apps can import the ZIP as is.
+- The same export works for regular WARP and Proton profiles. WARP:
+  `registered.conf` (the endpoint returned at registration) plus `endpoints/`
+  with every catalogue host (samples or all) on every official port. Proton: one
+  config per free server in a folder per exit country (`NL/NL-FREE-12.conf`),
+  optionally limited to a list of countries; the server list is refreshed or
+  taken from the profile cache. MASQUE has a single config, so it has no export.
 
 The scan only checks the handshake from one network; results from your ISP
 may differ. Every config in the ZIP contains your private key, so keep it
@@ -125,7 +131,8 @@ get lost, which the retry pass fixes. Lower `-j` on slow or lossy links.
   | high | 20 / 400 / 800 | |
 
   All AWG presets use S1–S4 = 0, H1–H4 = 1–4 and one of five QUIC-like I1 signatures (random per config). WARP parameters do not work with Proton. Ports: 51820, 443, 88, 1194, 1224, 4500, 4569, 5060, 5995, 80. DNS defaults to Proton DNS (10.2.0.1).
-- The ZIP export and `awgwarpzt test` work with Zero Trust profiles only.
+- `awgwarpzt test` works with Zero Trust profiles only; the ZIP export works
+  with WARP, Zero Trust and Proton.
 
 ## Config checker (`awgwarpzt check`)
 
@@ -174,6 +181,8 @@ awgwarpzt check -kind proton -proton-country NL,DE
 awgwarpzt check ~/configs/                    # every .conf in the folder
 awgwarpzt check -all -quick -j 16             # handshake + ping only
 awgwarpzt check -all -speed-top 3 -csv out.csv
+awgwarpzt check -all -save 5                  # also save the 5 best configs
+awgwarpzt check -kind proton -j 1 -save 3 -save-dir ~/best
 ```
 
 - Handshake, ping, HTTP response and exit IP run in parallel. Speed runs only
@@ -197,9 +206,16 @@ awgwarpzt check -all -speed-top 3 -csv out.csv
   back to the cache when Proton is unreachable). Profiles created before this
   change need one generation to fill the cache. An expired key certificate is
   reported: generate a Proton config to renew it.
+- `-save N` writes the N best working configs (full or partial result, or an
+  open TCP port with `-tcping`) into `-save-dir` (default
+  `awgwarpzt-best-<date-time>`), named by rank (`1-193.150-8854.conf`), plus
+  `endpoints.csv` with the endpoint, status, ping and speed. `-j 1` checks one
+  config at a time.
 - Exit code 0 when at least one config works.
 
-The TUI menu has a "Mass check" entry with the same choices.
+The TUI menu has a "Mass check" entry with the same choices. Before the check
+it asks whether to check several configs at once (Y by default; better off for
+Proton) and how many of the best configs to save (0 by default).
 
 #### TCPing
 
@@ -277,6 +293,12 @@ Smart DNS — сторонние сервисы, адреса меняются; 
 - «Экспорт конфигов для всех эндпоинтов (ZIP)» создаёт по конфигу на эндпоинт:
   `passed/`, `not-passed/` и `endpoints.csv`. Имена не длиннее 15 символов,
   поэтому ZIP можно импортировать в AmneziaWG/WireGuard целиком.
+- Тот же экспорт работает для обычного WARP и Proton. WARP: `registered.conf`
+  (эндпоинт с регистрации) и папка `endpoints/` со всеми хостами каталога
+  (образцы или все) на всех официальных портах. Proton: конфиг на каждый
+  бесплатный сервер, по папке на страну выхода (`NL/NL-FREE-12.conf`), можно
+  ограничить списком стран; список серверов обновляется или берётся из кэша
+  профиля. У MASQUE один конфиг, экспорт ему не нужен.
 
 Скан проверяет только handshake из одной сети, у вашего провайдера результат
 может отличаться. В каждом конфиге лежит приватный ключ, не публикуйте архив.
@@ -320,7 +342,8 @@ awgwarpzt test -file my-ips.txt -j 8 -count 5
 - **Обычный WARP** (пункт 3): анонимная регистрация без аккаунта, те же форматы и варианты маскировки AWG, что и для Zero Trust.
 - **WARP MASQUE** (пункт 4, только обычный WARP): регистрация устройства и привязка ключа P-256, на выходе YAML для mihomo (Clash Meta) с сервером, портом и SNI. Нужна сборка mihomo с поддержкой MASQUE. Для Zero Trust остаются только WireGuard / AWG.
 - **Proton VPN** (пункт 5): гостевая сессия как в ProtonVPN-Next-WEB, сертификат ключа Ed25519, список серверов с нагрузкой. Выбор страны (Enter = самый быстрый), сервера и пресета обфускации (none / off / low по умолчанию / medium / high, см. таблицу выше). Параметры WARP с Proton не работают. DNS по умолчанию: DNS Proton (10.2.0.1).
-- Экспорт в ZIP и `awgwarpzt test` работают только с профилями Zero Trust.
+- `awgwarpzt test` работает только с профилями Zero Trust; экспорт в ZIP — с
+  WARP, Zero Trust и Proton.
 
 ### Проверка конфига (`awgwarpzt check`)
 
@@ -370,6 +393,8 @@ awgwarpzt check -kind proton -proton-country NL,DE
 awgwarpzt check ~/configs/                    # все .conf в папке
 awgwarpzt check -all -quick -j 16             # только хэндшейк + пинг
 awgwarpzt check -all -speed-top 3 -csv out.csv
+awgwarpzt check -all -save 5                  # и сохранить 5 лучших конфигов
+awgwarpzt check -kind proton -j 1 -save 3 -save-dir ~/best
 ```
 
 - Хэндшейк, пинг, HTTP-ответ и выходной IP идут параллельно. Скорость меряется
@@ -394,9 +419,16 @@ awgwarpzt check -all -speed-top 3 -csv out.csv
   недоступен, генератор берёт сохранённый список). Профилям, созданным раньше,
   нужна одна генерация, чтобы заполнить список. Об истёкшем сертификате ключа
   проверка предупреждает: сгенерируйте конфиг Proton, чтобы обновить его.
+- `-save N` сохраняет N лучших рабочих конфигов (полный или частичный
+  результат, а с `-tcping` — открытый TCP-порт) в `-save-dir` (по умолчанию
+  `awgwarpzt-best-<дата-время>`), имена по месту в рейтинге
+  (`1-193.150-8854.conf`), плюс `endpoints.csv` с эндпоинтом, статусом, пингом и
+  скоростью. `-j 1` проверяет конфиги по одному.
 - Код выхода 0, если работает хотя бы один конфиг.
 
-В меню TUI есть пункт «Массовая проверка» с теми же вариантами.
+В меню TUI есть пункт «Массовая проверка» с теми же вариантами. Перед проверкой
+он спрашивает, проверять ли несколько конфигов одновременно (по умолчанию Y; для
+Proton лучше отключить) и сколько лучших конфигов сохранить (по умолчанию 0).
 
 #### TCPing
 

@@ -67,3 +67,14 @@
 - [x] `check -tcping` (-tcp-port, default 443, 0 = endpoint port; -tcp-count), TUI mass check mode 2, table + CSV, en/ru strings
 - [x] Tests: open / RST / canceled, dedup, fixed port, table and CSV
 - [x] Live: 174 configs (57 WARP + 117 Proton from cache), 132 addresses, 1.3s, all open
+
+## ZIP export for every provider, saving the best, parallel toggle
+
+- [x] Bug: the TUI export refused everything but Zero Trust (`zt_only` guard)
+- [x] internal/export: generic entries (Write, WriteDir, SafeName, Ranked) + ZT / WARP / Proton builders
+- [x] TUI export: WARP (registered + samples/all x official ports), Proton (fresh or cached servers, country filter, preset/port/DNS), MASQUE explained
+- [x] Mass check: ask for multithreading (Y default, hint for Proton) and how many best configs to save (0 default)
+- [x] Save the N best working configs by rank + endpoints.csv (tunnel and TCPing modes), CLI `-save` / `-save-dir`
+- [x] Tests: SafeName, Ranked, WARP / Proton entries, WriteDir, BestEntries + saveBest
+- [x] Live: Proton NL TCPing `-save 3` from the cache, 3 ranked configs + index, 0600 files
+- [ ] Live: import a WARP / Proton export ZIP on a device
