@@ -28,6 +28,10 @@ type Account struct {
 	PrivateKey    string `json:"private_key"`
 	PublicKeyPEM  string `json:"public_key_pem"`
 	CertExpires   int64  `json:"cert_expires,omitempty"`
+	// Free servers cached when the profile is created or a config is
+	// generated, so checks work offline (see CacheServers).
+	Servers        []Server `json:"servers,omitempty"`
+	ServersFetched int64    `json:"servers_fetched,omitempty"`
 }
 
 func (a *Account) profile() DeviceProfile { return ProfileByID(a.DeviceProfile) }
