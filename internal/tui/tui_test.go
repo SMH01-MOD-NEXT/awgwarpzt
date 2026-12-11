@@ -40,3 +40,12 @@ func TestSplitEndpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultFileNameKinds(t *testing.T) {
+	if got := DefaultFileName("masque", formatMasque); got != "masque-msq.yaml" {
+		t.Errorf("masque: %q", got)
+	}
+	if got := DefaultFileName("NL-FREE#12", formatProton); got != "NL-FREE12-pvpn.conf" {
+		t.Errorf("proton: %q", got)
+	}
+}

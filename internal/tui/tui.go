@@ -47,12 +47,20 @@ func New() *UI {
 
 // Run shows the main menu until the user exits or stdin closes.
 func (u *UI) Run() {
-	items := []string{"menu_login", "menu_jwt", "menu_profiles", "menu_generate", "menu_export", "menu_lang"}
+	items := []struct {
+		key string
+		fn  func()
+	}{
+		{"menu_login", u.login}, {"menu_jwt", u.jwt}, {"menu_warp", u.registerConsumer},
+		{"menu_masque", u.registerMasque}, {"menu_proton", u.registerProton},
+		{"menu_profiles", u.manageProfiles}, {"menu_generate", u.generate},
+		{"menu_export", u.exportZip}, {"menu_lang", u.language},
+	}
 	for {
 		fmt.Println()
 		fmt.Println(i18n.T("app_title"))
 		for i, k := range items {
-			fmt.Printf("  %d. %s\n", i+1, i18n.T(k))
+			fmt.Printf("  %d. %s\n", i+1, i18n.T(k.key))
 		}
 		fmt.Printf("  0. %s\n", i18n.T("menu_exit"))
 		choice, ok := u.prompt("menu_prompt")
@@ -61,19 +69,11 @@ func (u *UI) Run() {
 			fmt.Println(i18n.T("bye"))
 			return
 		}
+		if n, err := strconv.Atoi(choice); err == nil && n >= 1 && n <= len(items) {
+			items[n-1].fn()
+			continue
+		}
 		switch choice {
-		case "1":
-			u.login()
-		case "2":
-			u.jwt()
-		case "3":
-			u.manageProfiles()
-		case "4":
-			u.generate()
-		case "5":
-			u.exportZip()
-		case "6":
-			u.language()
 		case "0", "q":
 			fmt.Println(i18n.T("bye"))
 			return
@@ -187,10 +187,7 @@ func (u *UI) listProfiles() bool {
 		if p.Team != "" {
 			label += " @ " + p.Team
 		}
-		addr := ""
-		if p.Device != nil {
-			addr = p.Device.AddressV4
-		}
+		addr := "[" + i18n.T("kind_"+p.Kind()) + "] " + profileAddress(p)
 		fmt.Printf("  %d. %s  %s\n", i+1, label, addr)
 	}
 	return true
@@ -249,7 +246,21 @@ func readChoice(s string, def, max int) (int, bool) {
 
 func (u *UI) generate() {
 	p := u.selectProfile()
-	if p == nil || p.Device == nil {
+	if p == nil {
+		return
+	}
+	switch p.Kind() {
+	case profile.KindWarp:
+		u.generateConsumer(p)
+		return
+	case profile.KindMasque:
+		u.generateMasque(p)
+		return
+	case profile.KindProton:
+		u.generateProton(p)
+		return
+	}
+	if p.Device == nil {
 		return
 	}
 	opts, ok := u.askOptions()
@@ -281,6 +292,10 @@ func (u *UI) generate() {
 func (u *UI) exportZip() {
 	p := u.selectProfile()
 	if p == nil || p.Device == nil {
+		return
+	}
+	if p.Kind() != profile.KindZT {
+		fmt.Println(i18n.T("zt_only"))
 		return
 	}
 	sets := [][]endpoints.Candidate{endpoints.ZTVerified(), endpoints.ZTCandidates(true), endpoints.ZTCandidates(false)}
@@ -524,9 +539,14 @@ func DefaultFileName(name, format string) string {
 		config.FormatAmneziaWG: "awg",
 		config.FormatWireSock:  "ws",
 		config.FormatWireGuard: "wg",
+		formatMasque:           "msq",
+		formatProton:           "pvpn",
 	}[format]
 	if short == "" {
 		short = "wg"
+	}
+	if format == formatMasque {
+		return stem + "-" + short + ".yaml"
 	}
 	return stem + "-" + short + ".conf"
 }
