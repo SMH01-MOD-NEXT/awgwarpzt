@@ -50,3 +50,12 @@
 - [x] Tests: batch over loopback server (OK, AWG mismatch, broken item, same-key pair), bulk item builders
 - [x] Live check: 180 configs (57 WARP + 123 Proton), 16 tunnels, 5m24s
 - [ ] Zero Trust profile live mass check
+
+## Offline Proton servers
+
+- [x] Cache free servers in the Proton profile (servers, servers_fetched; +Inf score survives JSON)
+- [x] Fill the cache on profile creation, refresh it on every config generation, fall back to it when Proton is unreachable
+- [x] Mass check uses only the cache (no API calls, no certificate renewal), reports cache age, missing cache and expired certificate
+- [x] -proton-country accepts a comma-separated list
+- [x] Tests: cache filter + JSON round trip + expiry, offline FromProfiles with country filter
+- [ ] Live: create a Proton profile with Proton blocked afterwards, mass check offline

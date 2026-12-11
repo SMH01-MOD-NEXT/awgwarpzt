@@ -191,6 +191,12 @@ awgwarpzt check -all -speed-top 3 -csv out.csv
 - Sets: `-warp-set sample|all` (sample = `.1` hosts), `-zt-set verified|passed|all`.
   `-profile` limits the check to one profile, `-format amneziawg|wireguard` and
   `-variant` choose the config flavour. MASQUE profiles are skipped.
+- Proton is never contacted during a check, so it works where the Proton API
+  is blocked. The free server list is cached in the profile when it is created
+  and refreshed every time a Proton config is generated (the generator falls
+  back to the cache when Proton is unreachable). Profiles created before this
+  change need one generation to fill the cache. An expired key certificate is
+  reported: generate a Proton config to renew it.
 - Exit code 0 when at least one config works.
 
 The TUI menu has a "Mass check" entry with the same choices.
@@ -358,6 +364,12 @@ awgwarpzt check -all -speed-top 3 -csv out.csv
 - Наборы: `-warp-set sample|all` (sample = хосты `.1`), `-zt-set verified|passed|all`.
   `-profile` ограничивает одним профилем, `-format amneziawg|wireguard` и
   `-variant` выбирают вид конфига. Профили MASQUE пропускаются.
+- Во время проверки к Proton не обращаемся, поэтому она работает и там, где API
+  Proton заблокирован. Список бесплатных серверов сохраняется в профиле при его
+  создании и обновляется при каждой генерации конфига Proton (если Proton
+  недоступен, генератор берёт сохранённый список). Профилям, созданным раньше,
+  нужна одна генерация, чтобы заполнить список. Об истёкшем сертификате ключа
+  проверка предупреждает: сгенерируйте конфиг Proton, чтобы обновить его.
 - Код выхода 0, если работает хотя бы один конфиг.
 
 В меню TUI есть пункт «Массовая проверка» с теми же вариантами.
