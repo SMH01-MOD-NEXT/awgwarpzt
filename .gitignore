@@ -5,3 +5,5 @@
 awgwarpzt-*
 *.conf
 .DS_Store
+# Local planning notes, never pushed
+TASK_PLAN.md
